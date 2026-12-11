@@ -88,7 +88,7 @@ def make_init_data(token, user_id, tamper=False):
 
 
 class TestUserPortfolios(unittest.TestCase):
-    def test_mori_is_the_global_portfolio_before_migration(self):
+    def test_admin_is_the_global_portfolio_before_migration(self):
         state = fresh_state()
         state["trades"] = [{"symbol": "X", "pnl_usd": 5.0}]
         state["balance_usd"] = 118.09
@@ -111,7 +111,7 @@ class TestUserPortfolios(unittest.TestCase):
         self.assertEqual(state["trades"], [])
         # second run: no-op
         self.assertFalse(storage.migrate_main_to_users(state))
-        # the admin portfolio is now the moved dict
+        # the admin's portfolio is now the moved dict
         pf = storage.get_user_portfolio(state, ADMIN, fresh_config())
         self.assertEqual(pf["balance_usd"], 118.09)
 
@@ -133,7 +133,7 @@ class TestUserPortfolios(unittest.TestCase):
         pf1["positions"].append({"mint": MINT_A})
         self.assertEqual(pf2["balance_usd"], 110.0)
         self.assertEqual(pf2["positions"], [])
-        # admin untouched by other users
+        # Admin untouched by other users
         self.assertEqual(storage.get_user_portfolio(state, ADMIN, cfg)["balance_usd"], 110.0)
 
 
@@ -229,7 +229,7 @@ class TestManualBuySell(unittest.TestCase):
     def test_update_user_portfolios_closes_other_users_only(self):
         cfg = self.cfg
         state = fresh_state()
-        # The admin has a manual position too — run_cycle owns it, not this pass.
+        # the admin has a manual position too — run_cycle owns it, not this pass.
         admin_pf = storage.get_user_portfolio(state, ADMIN, cfg)
         papermod.manual_buy(cfg, admin_pf, quote(price=0.001), 10.0)
         pf2 = storage.get_user_portfolio(state, USER2, cfg)
@@ -237,7 +237,7 @@ class TestManualBuySell(unittest.TestCase):
         client = FakeClient({MINT_A: 0.0009, MINT_B: 0.0009})  # both -10%
         out = papermod.update_user_portfolios(cfg, state, client)
         self.assertIn(USER2, out)  # other user closed
-        self.assertNotIn(ADMIN, out)  # admin untouched by this pass
+        self.assertNotIn(ADMIN, out)  # Admin untouched by this pass
         self.assertEqual(len(admin_pf["positions"]), 1)
         self.assertEqual(len(pf2["positions"]), 0)
 
@@ -380,7 +380,7 @@ class TestBotCommands(unittest.TestCase):
         msg = botmod.cmd_topup(self.cfg, self.state, USER2, ["/topup"])
         self.assertIn("✅", msg)  # default 100
 
-    def test_mori_portfolio_text_uses_main_portfolio(self):
+    def test_admin_portfolio_text_uses_main_portfolio(self):
         pf = storage.get_user_portfolio(self.state, ADMIN, self.cfg)
         pf["balance_usd"] = 118.09
         text = botmod.portfolio_text(self.cfg, pf)
