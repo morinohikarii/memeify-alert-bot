@@ -1,0 +1,13 @@
+{
+  "description": "REAL standard wire-format pump.fun BUY transaction, fetched live from solana-rpc.publicnode.com via SG on 2026-12-10. Signature 4vAVBBLRqLfJvPGPjSVMcK1jFy33icXwkZZwu1RozErcw1sCcLLSSNaaob622MkzdrXy9hou7KRatqecu8tQoKFH (a failed buy). Negative case: NO create instruction.",
+  "signature": "4vAVBBLRqLfJvPGPjSVMcK1jFy33icXwkZZwu1RozErcw1sCcLLSSNaaob622MkzdrXy9hou7KRatqecu8tQoKFH",
+  "encoding": "base64",
+  "transaction_base64": "AcPlsEUsiCWOff5EqXd83O5PJBIiMxqnbTdMvfstakbGuV268Kf37VBuHfxTOy1k0fR3fx7U2T5U5s6Yab2XuQSAAQAQGOK7uSGgB/tsChzJ1+3jT+35rwxUKgndiKgBYlqirfMW9a1CKAZJD7r2AvPwXSYRUDBVR7zW/JJNY+Srp2vmaMMy2zj/D4ll+7m9mFC69j6OwJa6gCPAbttOd+X/KZx8bXihKeAECefq7wcyA1PZHnSNVsUFzaad3Qf6f9iWl1pFq5B+OkbYUM1SSG1vBON5HRzyBdLXmVVZ1lqzW97BMtnsR4VO4Xa3A8li9Y4KWBa7fUafdkCGguWXbgEuJBhLguan4iBou4hkCqV/kJMIxh/vcRoBY/WnVcBwvIYNH2NnLu57iSpO+KRKq/lwzA436vcmdnUXDB1pnNMSdElsVD8DBkZv5SEXMv/srbpyw5vnvIzlu8X3EmssQ5s6QAAAABAkUbS7sWXcvV02XaLcWLbCadze8SbXakOE0VEj0HlGNg9mlNgu6QrBk/cvp1QwvWFKi0Nx2U/xfUUWZue+8Dpw1OVKlLZdbodWxQXpqbHZgz9CqkPxPeuIqQXCJU12X+UefFVlvwUFD7QiG2mo8wjPolnQd/5jgit/xfjzoGuM1G51vVZ8w+0y/WaQr2lsRnqFdWaMX1XCj1uuokqoBhOMlyWPTiSJ8bs9ECkUjg2DC1oTmdr/EIQEjnvY2+n4WSgRRdi/+0O47m34009EAe6d71BVat/vZ9kAw+sxKaW/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAG3fbh7nWP3hhCXbzkbM3athr8TYO5DSf+vfko2KGL/AFW4PaTZlrPRNsVaL8XW6pRicuX9dL/O2VdK7b9bRiwOoZeae4PVIDKvPZjV+TcLxjVjUXB6nSJ+zcj2Xk8cqYGm4hX/quBhPtof2NGGMA12sQ53BrrO1WYoPAAAAAAAQbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpb5q0pPGVjcCpyUw/tywHmVhD7aSF46JPEMaTmfgZlA+s8TbrAfwcTog9I8i1hEq1mjf2at1XxemsO1PgWdNcZFBaM6bLFDa/MOwYwWnKYJ1jhByLviidOCEPiCpqh9yrBwgABQIQFQMACAAJAwEAAAAAAAAACAAFBAb//wAJBgABCgsMDW0BAgGWolHjCy4DAP//////////AQIXLFsHAAAAAIoqkRMAAAAAAQMAAAAAAAAAAICEHgAAAAAAAwB7EJscAAAAAAAAAAAAAAAAAQQAAAAAAAAAAAEAAAAAAAAAAQUAAAAAAAAAAAEAAAAAAAAADgYAAgAPEBEBABIREw8UERUDAQQAAgAFFgYQFxIZ4fdQHtWzhIgAL2hZAAAAADtSe++DJQAAABACAAcMAgAAAIgTAAAAAAAAAA==",
+  "expected": {
+    "format": "standard",
+    "num_keys": 24,
+    "num_instructions": 7,
+    "pump_program_present": true,
+    "creates": []
+  }
+}
