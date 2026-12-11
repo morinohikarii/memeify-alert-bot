@@ -153,6 +153,43 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
     font-family:inherit;cursor:pointer}
   .tv-symbols button.active{background:var(--accent);color:var(--on-accent)}
   #tv-container{height:480px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  /* indicators + advanced order panel */
+  .ind-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .ind-row button{background:var(--surface-alt);color:var(--dim);border:1px solid transparent;
+    border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;
+    font-family:inherit;cursor:pointer}
+  .ind-row button.active{color:var(--text);border-color:var(--accent)}
+  .ind-legend{font-size:12px;color:var(--dim);margin-top:4px;direction:ltr;text-align:left;
+    font-variant-numeric:tabular-nums;overflow-x:auto;white-space:nowrap}
+  .mode-tabs{display:flex;gap:6px;margin-top:10px}
+  .mode-tabs button{flex:1;border:1px solid var(--border);background:var(--surface-alt);
+    color:var(--dim);border-radius:10px;padding:8px;font-size:14px;font-weight:700;
+    font-family:inherit;cursor:pointer}
+  .mode-tabs button.active{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+  .field-lbl{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
+  details.adv{margin-top:12px;border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+  details.adv summary{cursor:pointer;font-size:14px;font-weight:700}
+  .rules-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+  .rules-grid label{font-size:12px;color:var(--dim);display:block}
+  .rules-grid input{margin-top:4px;padding:8px}
+  @media(max-width:480px){.rules-grid{grid-template-columns:1fr 1fr}}
+  .alert-form{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+  .alert-form input{flex:1;min-width:140px}
+  .mini-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+    padding:8px 0;border-top:1px solid var(--border);font-size:14px;flex-wrap:wrap}
+  .mini-row:first-of-type{border-top:0}
+  button.mini-btn{padding:4px 10px;font-size:12px;background:transparent;color:var(--loss);
+    border:1px solid var(--loss);border-radius:8px;cursor:pointer;font-family:inherit;font-weight:700}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:6px 4px;border-bottom:1px solid var(--border);text-align:start;overflow-wrap:anywhere}
+  td.tnum{white-space:nowrap}
+  .bar-row{display:flex;align-items:center;gap:8px;font-size:12px;margin:6px 0}
+  .bar-row .bl{width:110px;color:var(--dim);flex:none}
+  .bar-track{flex:1;height:8px;border-radius:999px;background:var(--surface-alt)}
+  .bar-fill{height:8px;border-radius:999px;background:var(--accent)}
+  .bar-val{width:44px;text-align:end;color:var(--dim)}
+  .radar-score{font-size:30px;font-weight:800}
   /* toast */
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);
     background:var(--text);color:var(--bg);border-radius:12px;padding:12px 18px;
@@ -178,6 +215,19 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
     .tok-price{font-size:22px}
     #tv-container{height:420px}
   }
+  .tok-icon{width:22px;height:22px;border-radius:50%;vertical-align:-6px;
+    margin-inline-end:6px;object-fit:cover;background:var(--surface-alt)}
+  .boost-badge{font-size:12px;cursor:help}
+  .tok-header-img{width:100%;height:120px;object-fit:cover;border-radius:12px;
+    display:block;margin-bottom:12px;background:var(--surface-alt)}
+  .tok-icon-lg{width:44px;height:44px;border-radius:50%;object-fit:cover;
+    background:var(--surface-alt);flex:none}
+  .tok-head-left{display:flex;align-items:center;gap:10px;min-width:0}
+  .tok-desc{font-size:14px;color:var(--dim);line-height:1.7;margin:10px 0 0;
+    overflow-wrap:anywhere;white-space:pre-wrap}
+  .link-chip{color:var(--accent);text-decoration:none}
+  .boost-caution{display:inline-block;background:#d29922;color:#1a1200;
+    border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800}
 </style>
 </head>
 <body>
@@ -229,6 +279,12 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
         <button type="button" data-tf="4h">4h</button>
         <button type="button" data-tf="1d">1d</button>
       </div>
+      <div class="ind-row" id="ind-row">
+        <button type="button" data-ind="ma7">MA7</button>
+        <button type="button" data-ind="ma25">MA25</button>
+        <button type="button" data-ind="rsi">RSI</button>
+      </div>
+      <div class="ind-legend" id="ind-legend" style="display:none"></div>
       <div class="ohlc" id="ohlc-line"></div>
       <div class="chart-wrap">
         <canvas id="chart-canvas"></canvas>
@@ -244,6 +300,14 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
           <button type="button" id="side-buy" class="buy active">خرید</button>
           <button type="button" id="side-sell" class="sell">فروش</button>
         </div>
+        <div class="mode-tabs">
+          <button type="button" id="mode-market" class="active">مارکت</button>
+          <button type="button" id="mode-limit">لیمیت</button>
+        </div>
+        <div id="limit-row" style="display:none">
+          <label class="field-lbl" id="trigger-lbl" for="trigger-input">قیمت تریگر ($)</label>
+          <input type="number" id="trigger-input" min="0" step="any" inputmode="decimal" placeholder="0.00000000" dir="ltr">
+        </div>
         <div class="avail"><span id="avail-lbl">موجودی مجازی قابل استفاده</span><b class="tnum" id="avail-val">…</b></div>
         <div class="amt-wrap">
           <input type="number" id="amt-input" min="0" step="any" inputmode="decimal" placeholder="0.00" dir="ltr">
@@ -257,12 +321,38 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
         </div>
         <div class="est"><span id="est-lbl">مقدار تقریبی دریافتی</span><b class="tnum" id="est-val">—</b></div>
         <button type="button" class="big-trade buy" id="trade-btn">خرید مارکت</button>
+        <details class="adv" id="adv-rules">
+          <summary id="adv-summary">⚙️ پیشرفته: حد ضرر / حد سود / تریلینگ (اختیاری)</summary>
+          <div class="rules-grid">
+            <div><label id="sl-lbl" for="sl-input">حد ضرر ٪</label>
+              <input type="number" id="sl-input" step="any" inputmode="decimal" placeholder="-8" dir="ltr"></div>
+            <div><label id="tp-lbl" for="tp-input">حد سود ٪</label>
+              <input type="number" id="tp-input" step="any" inputmode="decimal" placeholder="50" dir="ltr"></div>
+            <div><label id="trail-lbl" for="trail-input">تریلینگ ٪ (۰=خاموش)</label>
+              <input type="number" id="trail-input" step="any" inputmode="decimal" placeholder="0" dir="ltr"></div>
+          </div>
+        </details>
+        <div class="alert-form">
+          <b id="alert-title">🔔 هشدار قیمت</b>
+          <input type="number" id="alert-input" min="0" step="any" inputmode="decimal" placeholder="قیمت هدف ($)" dir="ltr">
+          <button type="button" class="action" id="alert-btn">ثبت هشدار</button>
+        </div>
         <div class="pos-box" id="pos-box" style="display:none">
           <div class="pos-head">
             <b id="pos-title">پوزیشن باز تو</b>
             <button type="button" class="close-btn" id="close-pos-btn">بستن پوزیشن</button>
           </div>
           <div class="statgrid" id="pos-stats"></div>
+          <p class="note" id="rules-title" style="margin:12px 0 0;font-weight:700"></p>
+          <div class="rules-grid">
+            <div><label id="rule-sl-lbl" for="rule-sl">حد ضرر ٪</label>
+              <input type="number" id="rule-sl" step="any" inputmode="decimal" placeholder="-8" dir="ltr"></div>
+            <div><label id="rule-tp-lbl" for="rule-tp">حد سود ٪</label>
+              <input type="number" id="rule-tp" step="any" inputmode="decimal" placeholder="50" dir="ltr"></div>
+            <div><label id="rule-trail-lbl" for="rule-trail">تریلینگ ٪ (۰=خاموش)</label>
+              <input type="number" id="rule-trail" step="any" inputmode="decimal" placeholder="0" dir="ltr"></div>
+          </div>
+          <button type="button" class="action" id="rules-btn" style="margin-top:10px">ذخیره قوانین</button>
         </div>
         <p class="note" id="order-note" style="margin-top:12px"></p>
       </div>
