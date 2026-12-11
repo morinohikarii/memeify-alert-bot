@@ -817,3 +817,535 @@ def translate_detail(detail, lang=DEFAULT_LANGUAGE):
                 }[lang]
             return translations[lang].format(*groups) + suffix
     return text
+
+
+# ------------------------------------------------------- feature pack ----
+# Extra strings for position rules / limit orders / price alerts / rug
+# guard / daily+weekly reports / PnL card / smart-money admin commands.
+# Kept as a merged block so the four languages stay in lock-step; every
+# key exists in fa/en/ru/zh with identical placeholders (test_i18n.py
+# checks key parity, test_bot_features.py checks placeholder parity).
+_EXTRA_TEXT = {
+    "fa": {
+        "btn_report": "🗞️ گزارش امروز", "btn_pnlcard": "🖼️ کارت سود",
+        "btn_limits": "⏳ سفارش‌های محدود", "btn_palerts": "🎯 هشدار قیمت",
+        "btn_rug_on": "🛡️ نگهبان راگ: روشن (خروج خودکار)",
+        "btn_rug_off": "🛡️ نگهبان راگ: خاموش (فقط هشدار)",
+        "btn_daily_on": "🗞️ گزارش روزانه: روشن",
+        "btn_daily_off": "🗞️ گزارش روزانه: خاموش",
+        "btn_rules": "🎯 حدها", "btn_cancel_order": "❌ لغو",
+        "btn_delete_alert": "🗑 حذف", "btn_trailing_off": "تریلینگ: خاموش",
+        "btn_back_portfolio": "⬅️ سبد",
+        "reason_trailing_stop": "تریلینگ‌استاپ",
+        "reason_rug_guard": "نگهبان راگ (سقوط نقدینگی)",
+        "reason_limit_order": "سفارش محدود",
+        "start_new": ("🎯 حدها: /rules <mint یا نماد> [حدضرر٪] [حدسود٪] [تریلینگ٪]\n"
+                      "⏳ سفارش محدود: /limit buy|sell … و /limits\n"
+                      "🎯 هشدار قیمت: /palert <mint> <قیمت> و /palerts\n"
+                      "🗞️ گزارش روزانه: /report · 🖼️ کارت سود: /pnlcard"),
+        "help_new": ("🎯 حدهای هر پوزیشن:\n"
+                     "• /rules <mint یا نماد> [حدضرر٪] [حدسود٪] [تریلینگ٪] — مثال: /rules ABC -5 30 10 (تریلینگ ۰ = خاموش)\n"
+                     "⏳ سفارش محدود (مجازی):\n"
+                     "• /limit buy <mint> <مبلغ $> <قیمت تریگر>\n"
+                     "• /limit sell <mint یا نماد> <مبلغ $ | all> <قیمت تریگر>\n"
+                     "• /limits — سفارش‌های باز + لغو\n"
+                     "🎯 هشدار قیمت:\n"
+                     "• /palert <mint> <قیمت هدف> — جهت خودکار (بالاتر/پایین‌تر از قیمت الان)\n"
+                     "• /palerts — هشدارهای فعال + حذف\n"
+                     "🛡️ نگهبان راگ: دکمه‌اش توی منوی اصلیه؛ روشن = خروج خودکار وقتی نقدینگی سقوط کنه، خاموش = فقط هشدار.\n"
+                     "🗞️ /report گزارش امروز · 🖼️ /pnlcard کارت سود آخرین ترید\n"
+                     "🐋 اسمارت‌مانی (فقط ادمین): /smartadd <آدرس> · /smartdel <آدرس> · /smartlist"),
+        "rules_usage": "🎯 حدهای پوزیشن:\n/rules <mint یا نماد> [حدضرر٪] [حدسود٪] [تریلینگ٪]\nمثال: /rules ABC -5 30 10\nتریلینگ ۰ یعنی خاموش. بدون عدد، حدهای فعلی رو نشون می‌دم.",
+        "rules_number": "❌ حدها باید عدد باشن. مثال: /rules ABC -5 30 10",
+        "rules_set": "✅ حدهای {symbol} تنظیم شد:\n{line}",
+        "rules_current": "🎯 حدهای فعلی {symbol}:\n{line}",
+        "rules_choose": "🎯 حدهای {symbol} رو انتخاب کن:\n{line}",
+        "rules_line": "🛑 حد ضرر {sl}٪ | 🎯 حد سود {tp}٪ | 📈 تریلینگ {trailing}",
+        "trailing_off_word": "خاموش",
+        "limit_usage": "⏳ سفارش محدود (پول مجازی):\n/limit buy <mint> <مبلغ $> <قیمت تریگر>\n/limit sell <mint یا نماد> <مبلغ $ | all> <قیمت تریگر>\nمثال: /limit buy <mint> 10 0.0001",
+        "limit_number": "❌ مبلغ و قیمت تریگر باید عدد باشن. مثال: /limit buy <mint> 10 0.0001",
+        "limit_set": "✅ سفارش محدود {side} ثبت شد: {symbol} — {usd} @ تریگر {trigger}\nوقتی قیمت برسه، خودکار اجرا می‌شه (تمرینی). لیست: /limits",
+        "side_buy": "خرید", "side_sell": "فروش",
+        "limits_title": "⏳ سفارش‌های محدود باز (مجازی):",
+        "limits_empty": "⏳ سفارش محدود بازی نداری.\nساخت: /limit buy <mint> <مبلغ $> <قیمت تریگر>",
+        "limit_line": "• {side} {symbol} — {usd} @ تریگر {trigger} (انقضا: {expires})",
+        "limit_cancelled": "✅ سفارش محدود لغو شد.",
+        "limit_cancel_fail": "❌ این سفارش پیدا نشد (شاید قبلاً اجرا یا لغو شده).",
+        "limit_filled": "✅ سفارش محدود {side} اجرا شد: {symbol} — {usd} @ {price} (تمرینی)",
+        "limit_failed": "❌ سفارش محدود {symbol} اجرا نشد: {error}",
+        "limit_expired": "⌛ سفارش محدود {side} {symbol} منقضی شد (تریگر {trigger} نرسید).",
+        "palert_usage": "🎯 هشدار قیمت:\n/palert <mint> <قیمت هدف>\nمثال: /palert <mint> 0.001\nجهت خودکاره: هدف بالاتر از قیمت الان = هشدار صعود، پایین‌تر = هشدار سقوط.",
+        "palert_number": "❌ قیمت هدف باید عدد باشد. مثال: /palert <mint> 0.001",
+        "palert_set": "✅ هشدار قیمت ثبت شد: {symbol} — وقتی قیمت {direction} {target} برسه خبرت می‌کنم. (الان: {current})",
+        "direction_above": "به بالای", "direction_below": "به زیر",
+        "palerts_title": "🎯 هشدارهای قیمت فعال:",
+        "palerts_empty": "🎯 هشدار قیمت فعالی نداری.\nساخت: /palert <mint> <قیمت هدف>",
+        "palert_line": "• {symbol} — هشدار وقتی قیمت {direction} {target} برسه",
+        "palert_deleted": "✅ هشدار قیمت حذف شد.",
+        "palert_delete_fail": "❌ این هشدار پیدا نشد (شاید قبلاً فعال یا حذف شده).",
+        "price_alert_hit": "🎯 هشدار قیمت {symbol}: قیمت {direction} {target} رسید — الان {price}",
+        "rug_on_msg": "🛡️ نگهبان راگ روشن شد: اگه نقدینگی پوزیشنت سقوط کنه، خودکار خارج می‌شم و خبرت می‌کنم. (تمرینی)",
+        "rug_off_msg": "🛡️ نگهبان راگ خاموش شد: اگه نقدینگی سقوط کنه فقط هشدار می‌دم، خروج خودکار نداریم.",
+        "daily_on_msg": "🗞️ گزارش روزانه روشن شد: هر شب حدود ۲۱:۰۰ تهران گزارش سبدت رو می‌فرستم.",
+        "daily_off_msg": "🗞️ گزارش روزانه خاموش شد.",
+        "rug_alert": "🚨🚨 هشدار راگ {symbol}! نقدینگی از ${entry_liquidity:,.0f} به ${liquidity:,.0f} سقوط کرده ({drop:.0f}٪ افت). نگهبان راگ خاموشه، پس خودکار خارج نشدم — خودت تصمیم بگیر!",
+        "rug_exit": "🛡️ نگهبان راگ: {symbol} رو خودکار بستم چون نقدینگی به ${liquidity:,.0f} سقوط کرد. سود/زیان ${pnl:+,.2f} ({pct:+.1f}٪) — تمرینی.",
+        "feature_unavailable": "❌ این قابلیت هنوز آماده نیست — بعد از آپدیت بعدی دوباره امتحان کن.",
+        "report_title": "🗞️ گزارش روزانه Memeify — {date} (تهران)",
+        "report_equity": "🏦 ارزش کل: ${equity:,.2f} (نقد ${cash:,.2f} + پوزیشن‌ها ${open_value:,.2f})",
+        "report_day_pnl": "📅 سود/زیان امروز (بسته‌شده): ${pnl:+,.2f} — {count} ترید (برد {wins} / باخت {losses})",
+        "report_unrealised": "📈 سود/زیان تحقق‌نیافته‌ی پوزیشن‌های باز: ${value:+,.2f}",
+        "report_open_title": "📌 پوزیشن‌های باز:",
+        "report_open_line": "• {symbol} — {size:.0f}$ @ ورود {entry}",
+        "report_no_open": "📌 پوزیشن بازی نداری.",
+        "report_league_title": "🏆 جدول لیگ:",
+        "report_itachi_title": "🦊 ایتاچی (بات تمرینی Grok):",
+        "report_itachi_line": "• {name}: ${balance:,.2f} (شروع ${start:,.2f}، {ret:+.1f}٪) — {trades} ترید بسته",
+        "report_itachi_none": "• داده‌ی ایتاچی در دسترس نیست.",
+        "weekly_title": "🏆 لیگ هفتگی Memeify — {date} (تهران)",
+        "report_virtual": "⚠️ همه‌چیز پول مجازیه — تمرین، نه ترید واقعی.",
+        "pnlcard_caption": "🖼️ {symbol} — سود/زیان ${pnl:+,.2f} ({pct:+.1f}٪) · Memeify · مجازی/تمرینی",
+        "pnlcard_portfolio_caption": "🖼️ سبد مجازی Memeify — ارزش ${equity:,.2f} ({ret:+.2f}٪) · مجازی/تمرینی",
+        "pnlcard_none": "🖼️ هنوز ترید بسته‌ای نداری که کارت سودش رو بسازم. اول یه خرید تمرینی با /buy بزن!",
+        "smart_admin_only": "🐋 این دستور فقط برای ادمینه.",
+        "smart_invalid": "❌ آدرس کیف معتبر نیست (باید base58 با ۳۲ تا ۴۴ کاراکتر باشد).",
+        "smart_added": "✅ کیف به واچ‌لیست اسمارت‌مانی اضافه شد ({count} کیف):\n{address}",
+        "smart_exists": "ℹ️ این کیف از قبل توی واچ‌لیسته.",
+        "smart_removed": "✅ کیف از واچ‌لیست حذف شد ({count} کیف مونده):\n{address}",
+        "smart_not_found": "❌ این کیف توی واچ‌لیست نیست.",
+        "smart_list_title": "🐋 واچ‌لیست اسمارت‌مانی ({count} کیف):",
+        "smart_list_empty": "🐋 واچ‌لیست اسمارت‌مانی خالیه — هیچ کال RPC زده نمی‌شه.\nادمین با /smartadd <آدرس> کیف اضافه می‌کنه.",
+        "smart_add_usage": "🐋 افزودن کیف اسمارت‌مانی (فقط ادمین):\n/smartadd <آدرس کیف سولانا>",
+        "smart_del_usage": "🐋 حذف کیف اسمارت‌مانی (فقط ادمین):\n/smartdel <آدرس کیف سولانا>",
+        "smart_cluster": "🐋🐋🐋 هشدار اسمارت‌مانی گروهی! {count} کیف تحت نظر هم‌زمان {symbol} خریدن:\n{wallets}",
+        "smart_cluster_hint": "⚠️ فقط هشداره — خرید خودکار انجام نمی‌شه. اول خودت با /radar چک کن.",
+        "smart_hint": "ادمین می‌تونه با /smartadd <آدرس> کیف اضافه کنه؛ وقتی ۳+ کیف هم‌زمان یه کوین بخرن هشدار گروهی می‌دم.",
+        "event_unknown": "ℹ️ رویداد {kind} برای {symbol}",
+    },
+    "en": {
+        "btn_report": "🗞️ Today's report", "btn_pnlcard": "🖼️ PnL card",
+        "btn_limits": "⏳ Limit orders", "btn_palerts": "🎯 Price alerts",
+        "btn_rug_on": "🛡️ Rug guard: on (auto-exit)",
+        "btn_rug_off": "🛡️ Rug guard: off (alert only)",
+        "btn_daily_on": "🗞️ Daily report: on",
+        "btn_daily_off": "🗞️ Daily report: off",
+        "btn_rules": "🎯 Limits", "btn_cancel_order": "❌ Cancel",
+        "btn_delete_alert": "🗑 Delete", "btn_trailing_off": "Trailing: off",
+        "btn_back_portfolio": "⬅️ Portfolio",
+        "reason_trailing_stop": "trailing stop",
+        "reason_rug_guard": "rug guard (liquidity crash)",
+        "reason_limit_order": "limit order",
+        "start_new": ("🎯 Position limits: /rules <mint or symbol> [SL%] [TP%] [trailing%]\n"
+                      "⏳ Limit orders: /limit buy|sell … and /limits\n"
+                      "🎯 Price alerts: /palert <mint> <price> and /palerts\n"
+                      "🗞️ Daily report: /report · 🖼️ PnL card: /pnlcard"),
+        "help_new": ("🎯 Per-position limits:\n"
+                     "• /rules <mint or symbol> [SL%] [TP%] [trailing%] — e.g. /rules ABC -5 30 10 (trailing 0 = off)\n"
+                     "⏳ Limit orders (virtual):\n"
+                     "• /limit buy <mint> <amount $> <trigger price>\n"
+                     "• /limit sell <mint or symbol> <amount $ | all> <trigger price>\n"
+                     "• /limits — open orders + cancel\n"
+                     "🎯 Price alerts:\n"
+                     "• /palert <mint> <target price> — direction is automatic (above/below current price)\n"
+                     "• /palerts — active alerts + delete\n"
+                     "🛡️ Rug guard: the button is in the main menu; on = auto-exit if liquidity crashes, off = alert only.\n"
+                     "🗞️ /report today's report · 🖼️ /pnlcard last-trade PnL card\n"
+                     "🐋 Smart money (admin only): /smartadd <address> · /smartdel <address> · /smartlist"),
+        "rules_usage": "🎯 Position limits:\n/rules <mint or symbol> [SL%] [TP%] [trailing%]\nExample: /rules ABC -5 30 10\nTrailing 0 means off. With no numbers I show the current limits.",
+        "rules_number": "❌ Limits must be numbers. Example: /rules ABC -5 30 10",
+        "rules_set": "✅ Limits set for {symbol}:\n{line}",
+        "rules_current": "🎯 Current limits for {symbol}:\n{line}",
+        "rules_choose": "🎯 Choose limits for {symbol}:\n{line}",
+        "rules_line": "🛑 SL {sl}% | 🎯 TP {tp}% | 📈 Trailing {trailing}",
+        "trailing_off_word": "off",
+        "limit_usage": "⏳ Limit order (virtual money):\n/limit buy <mint> <amount $> <trigger price>\n/limit sell <mint or symbol> <amount $ | all> <trigger price>\nExample: /limit buy <mint> 10 0.0001",
+        "limit_number": "❌ Amount and trigger price must be numbers. Example: /limit buy <mint> 10 0.0001",
+        "limit_set": "✅ Limit {side} placed: {symbol} — {usd} @ trigger {trigger}\nIt executes automatically when the price gets there (practice). List: /limits",
+        "side_buy": "buy", "side_sell": "sell",
+        "limits_title": "⏳ Open limit orders (virtual):",
+        "limits_empty": "⏳ You have no open limit orders.\nCreate one: /limit buy <mint> <amount $> <trigger price>",
+        "limit_line": "• {side} {symbol} — {usd} @ trigger {trigger} (expires: {expires})",
+        "limit_cancelled": "✅ Limit order cancelled.",
+        "limit_cancel_fail": "❌ That order was not found (it may already have filled or been cancelled).",
+        "limit_filled": "✅ Limit {side} filled: {symbol} — {usd} @ {price} (practice)",
+        "limit_failed": "❌ Limit order for {symbol} could not fill: {error}",
+        "limit_expired": "⌛ Limit {side} for {symbol} expired (trigger {trigger} never reached).",
+        "palert_usage": "🎯 Price alert:\n/palert <mint> <target price>\nExample: /palert <mint> 0.001\nDirection is automatic: target above the current price = rise alert, below = drop alert.",
+        "palert_number": "❌ The target price must be a number. Example: /palert <mint> 0.001",
+        "palert_set": "✅ Price alert set: {symbol} — I'll tell you when the price goes {direction} {target}. (Now: {current})",
+        "direction_above": "above", "direction_below": "below",
+        "palerts_title": "🎯 Active price alerts:",
+        "palerts_empty": "🎯 You have no active price alerts.\nCreate one: /palert <mint> <target price>",
+        "palert_line": "• {symbol} — alert when price goes {direction} {target}",
+        "palert_deleted": "✅ Price alert deleted.",
+        "palert_delete_fail": "❌ That alert was not found (it may already have fired or been deleted).",
+        "price_alert_hit": "🎯 Price alert {symbol}: price went {direction} {target} — now {price}",
+        "rug_on_msg": "🛡️ Rug guard on: if your position's liquidity crashes, I'll exit automatically and tell you. (Practice)",
+        "rug_off_msg": "🛡️ Rug guard off: if liquidity crashes I'll only alert you, no auto-exit.",
+        "daily_on_msg": "🗞️ Daily report on: I'll send your portfolio report every night around 21:00 Tehran time.",
+        "daily_off_msg": "🗞️ Daily report off.",
+        "rug_alert": "🚨🚨 Rug alert {symbol}! Liquidity crashed from ${entry_liquidity:,.0f} to ${liquidity:,.0f} ({drop:.0f}% drop). Rug guard is off, so I did NOT exit automatically — your call!",
+        "rug_exit": "🛡️ Rug guard: I auto-closed {symbol} because liquidity crashed to ${liquidity:,.0f}. P&L ${pnl:+,.2f} ({pct:+.1f}%) — practice.",
+        "feature_unavailable": "❌ This feature is not ready yet — try again after the next update.",
+        "report_title": "🗞️ Memeify daily report — {date} (Tehran)",
+        "report_equity": "🏦 Total value: ${equity:,.2f} (cash ${cash:,.2f} + positions ${open_value:,.2f})",
+        "report_day_pnl": "📅 Today's closed P&L: ${pnl:+,.2f} — {count} trades (wins {wins} / losses {losses})",
+        "report_unrealised": "📈 Unrealised P&L on open positions: ${value:+,.2f}",
+        "report_open_title": "📌 Open positions:",
+        "report_open_line": "• {symbol} — ${size:.0f} @ entry {entry}",
+        "report_no_open": "📌 You have no open positions.",
+        "report_league_title": "🏆 League table:",
+        "report_itachi_title": "🦊 Itachi (Grok practice bot):",
+        "report_itachi_line": "• {name}: ${balance:,.2f} (start ${start:,.2f}, {ret:+.1f}%) — {trades} closed trades",
+        "report_itachi_none": "• Itachi data is not available.",
+        "weekly_title": "🏆 Memeify weekly league — {date} (Tehran)",
+        "report_virtual": "⚠️ Everything is virtual money — practice, not real trading.",
+        "pnlcard_caption": "🖼️ {symbol} — P&L ${pnl:+,.2f} ({pct:+.1f}%) · Memeify · Virtual/Paper",
+        "pnlcard_portfolio_caption": "🖼️ Memeify paper portfolio — value ${equity:,.2f} ({ret:+.2f}%) · Virtual/Paper",
+        "pnlcard_none": "🖼️ You have no closed trades yet to make a PnL card from. Place a practice buy with /buy first!",
+        "smart_admin_only": "🐋 This command is admin-only.",
+        "smart_invalid": "❌ That wallet address is invalid (it must be base58, 32–44 characters).",
+        "smart_added": "✅ Wallet added to the smart-money watchlist ({count} wallets):\n{address}",
+        "smart_exists": "ℹ️ That wallet is already on the watchlist.",
+        "smart_removed": "✅ Wallet removed from the watchlist ({count} left):\n{address}",
+        "smart_not_found": "❌ That wallet is not on the watchlist.",
+        "smart_list_title": "🐋 Smart-money watchlist ({count} wallets):",
+        "smart_list_empty": "🐋 The smart-money watchlist is empty — zero RPC calls are made.\nThe admin adds wallets with /smartadd <address>.",
+        "smart_add_usage": "🐋 Add a smart-money wallet (admin only):\n/smartadd <Solana wallet address>",
+        "smart_del_usage": "🐋 Remove a smart-money wallet (admin only):\n/smartdel <Solana wallet address>",
+        "smart_cluster": "🐋🐋🐋 Smart-money cluster alert! {count} watched wallets bought {symbol} at the same time:\n{wallets}",
+        "smart_cluster_hint": "⚠️ Alert only — no automatic buy. Check it yourself with /radar first.",
+        "smart_hint": "The admin can add wallets with /smartadd <address>; when 3+ watched wallets buy the same coin, I send a cluster alert.",
+        "event_unknown": "ℹ️ Event {kind} for {symbol}",
+    },
+    "ru": {
+        "btn_report": "🗞️ Отчёт за сегодня", "btn_pnlcard": "🖼️ Карточка PnL",
+        "btn_limits": "⏳ Лимитные ордера", "btn_palerts": "🎯 Ценовые оповещения",
+        "btn_rug_on": "🛡️ Rug guard: вкл. (автовыход)",
+        "btn_rug_off": "🛡️ Rug guard: выкл. (только оповещение)",
+        "btn_daily_on": "🗞️ Ежедневный отчёт: вкл.",
+        "btn_daily_off": "🗞️ Ежедневный отчёт: выкл.",
+        "btn_rules": "🎯 Лимиты", "btn_cancel_order": "❌ Отменить",
+        "btn_delete_alert": "🗑 Удалить", "btn_trailing_off": "Трейлинг: выкл.",
+        "btn_back_portfolio": "⬅️ Портфель",
+        "reason_trailing_stop": "трейлинг-стоп",
+        "reason_rug_guard": "rug guard (обвал ликвидности)",
+        "reason_limit_order": "лимитный ордер",
+        "start_new": ("🎯 Лимиты позиции: /rules <mint или символ> [SL%] [TP%] [трейлинг%]\n"
+                      "⏳ Лимитные ордера: /limit buy|sell … и /limits\n"
+                      "🎯 Ценовые оповещения: /palert <mint> <цена> и /palerts\n"
+                      "🗞️ Ежедневный отчёт: /report · 🖼️ Карточка PnL: /pnlcard"),
+        "help_new": ("🎯 Лимиты каждой позиции:\n"
+                     "• /rules <mint или символ> [SL%] [TP%] [трейлинг%] — напр. /rules ABC -5 30 10 (трейлинг 0 = выкл.)\n"
+                     "⏳ Лимитные ордера (виртуальные):\n"
+                     "• /limit buy <mint> <сумма $> <триггерная цена>\n"
+                     "• /limit sell <mint или символ> <сумма $ | all> <триггерная цена>\n"
+                     "• /limits — открытые ордера + отмена\n"
+                     "🎯 Ценовые оповещения:\n"
+                     "• /palert <mint> <целевая цена> — направление автоматическое (выше/ниже текущей цены)\n"
+                     "• /palerts — активные оповещения + удаление\n"
+                     "🛡️ Rug guard: кнопка в главном меню; вкл. = автовыход при обвале ликвидности, выкл. = только оповещение.\n"
+                     "🗞️ /report отчёт за сегодня · 🖼️ /pnlcard карточка PnL последней сделки\n"
+                     "🐋 Smart money (только админ): /smartadd <адрес> · /smartdel <адрес> · /smartlist"),
+        "rules_usage": "🎯 Лимиты позиции:\n/rules <mint или символ> [SL%] [TP%] [трейлинг%]\nПример: /rules ABC -5 30 10\nТрейлинг 0 означает выкл. Без чисел покажу текущие лимиты.",
+        "rules_number": "❌ Лимиты должны быть числами. Пример: /rules ABC -5 30 10",
+        "rules_set": "✅ Лимиты для {symbol} установлены:\n{line}",
+        "rules_current": "🎯 Текущие лимиты {symbol}:\n{line}",
+        "rules_choose": "🎯 Выберите лимиты для {symbol}:\n{line}",
+        "rules_line": "🛑 SL {sl}% | 🎯 TP {tp}% | 📈 Трейлинг {trailing}",
+        "trailing_off_word": "выкл.",
+        "limit_usage": "⏳ Лимитный ордер (виртуальные деньги):\n/limit buy <mint> <сумма $> <триггерная цена>\n/limit sell <mint или символ> <сумма $ | all> <триггерная цена>\nПример: /limit buy <mint> 10 0.0001",
+        "limit_number": "❌ Сумма и триггерная цена должны быть числами. Пример: /limit buy <mint> 10 0.0001",
+        "limit_set": "✅ Лимитная {side} размещена: {symbol} — {usd} @ триггер {trigger}\nИсполнится автоматически, когда цена дойдёт (тренировка). Список: /limits",
+        "side_buy": "покупка", "side_sell": "продажа",
+        "limits_title": "⏳ Открытые лимитные ордера (виртуальные):",
+        "limits_empty": "⏳ Открытых лимитных ордеров нет.\nСоздать: /limit buy <mint> <сумма $> <триггерная цена>",
+        "limit_line": "• {side} {symbol} — {usd} @ триггер {trigger} (истекает: {expires})",
+        "limit_cancelled": "✅ Лимитный ордер отменён.",
+        "limit_cancel_fail": "❌ Ордер не найден (возможно, уже исполнен или отменён).",
+        "limit_filled": "✅ Лимитная {side} исполнена: {symbol} — {usd} @ {price} (тренировка)",
+        "limit_failed": "❌ Лимитный ордер {symbol} не исполнился: {error}",
+        "limit_expired": "⌛ Лимитная {side} {symbol} истекла (триггер {trigger} не достигнут).",
+        "palert_usage": "🎯 Ценовое оповещение:\n/palert <mint> <целевая цена>\nПример: /palert <mint> 0.001\nНаправление автоматическое: цель выше текущей цены = оповещение о росте, ниже = о падении.",
+        "palert_number": "❌ Целевая цена должна быть числом. Пример: /palert <mint> 0.001",
+        "palert_set": "✅ Ценовое оповещение установлено: {symbol} — сообщу, когда цена уйдёт {direction} {target}. (Сейчас: {current})",
+        "direction_above": "выше", "direction_below": "ниже",
+        "palerts_title": "🎯 Активные ценовые оповещения:",
+        "palerts_empty": "🎯 Активных ценовых оповещений нет.\nСоздать: /palert <mint> <целевая цена>",
+        "palert_line": "• {symbol} — оповещение, когда цена уйдёт {direction} {target}",
+        "palert_deleted": "✅ Ценовое оповещение удалено.",
+        "palert_delete_fail": "❌ Оповещение не найдено (возможно, уже сработало или удалено).",
+        "price_alert_hit": "🎯 Ценовое оповещение {symbol}: цена ушла {direction} {target} — сейчас {price}",
+        "rug_on_msg": "🛡️ Rug guard включён: если ликвидность вашей позиции обвалится, я выйду автоматически и сообщу. (Тренировка)",
+        "rug_off_msg": "🛡️ Rug guard выключен: при обвале ликвидности я только оповещу, без автовыхода.",
+        "daily_on_msg": "🗞️ Ежедневный отчёт включён: буду присылать отчёт по портфелю каждый вечер около 21:00 по Тегерану.",
+        "daily_off_msg": "🗞️ Ежедневный отчёт выключен.",
+        "rug_alert": "🚨🚨 Rug-оповещение {symbol}! Ликвидность обвалилась с ${entry_liquidity:,.0f} до ${liquidity:,.0f} (падение {drop:.0f}%). Rug guard выключен, поэтому я НЕ вышел автоматически — решайте сами!",
+        "rug_exit": "🛡️ Rug guard: я автоматически закрыл {symbol}, потому что ликвидность обвалилась до ${liquidity:,.0f}. Прибыль/убыток ${pnl:+,.2f} ({pct:+.1f}%) — тренировка.",
+        "feature_unavailable": "❌ Эта функция ещё не готова — попробуйте после следующего обновления.",
+        "report_title": "🗞️ Ежедневный отчёт Memeify — {date} (Тегеран)",
+        "report_equity": "🏦 Общая стоимость: ${equity:,.2f} (наличные ${cash:,.2f} + позиции ${open_value:,.2f})",
+        "report_day_pnl": "📅 Прибыль/убыток сегодня (закрытые): ${pnl:+,.2f} — сделок: {count} (побед {wins} / поражений {losses})",
+        "report_unrealised": "📈 Нереализованная прибыль/убыток открытых позиций: ${value:+,.2f}",
+        "report_open_title": "📌 Открытые позиции:",
+        "report_open_line": "• {symbol} — ${size:.0f} @ вход {entry}",
+        "report_no_open": "📌 Открытых позиций нет.",
+        "report_league_title": "🏆 Таблица лиги:",
+        "report_itachi_title": "🦊 Итачи (тренировочный бот Grok):",
+        "report_itachi_line": "• {name}: ${balance:,.2f} (старт ${start:,.2f}, {ret:+.1f}%) — закрытых сделок: {trades}",
+        "report_itachi_none": "• Данные Итачи недоступны.",
+        "weekly_title": "🏆 Еженедельная лига Memeify — {date} (Тегеран)",
+        "report_virtual": "⚠️ Всё это виртуальные деньги — тренировка, а не реальная торговля.",
+        "pnlcard_caption": "🖼️ {symbol} — прибыль/убыток ${pnl:+,.2f} ({pct:+.1f}%) · Memeify · виртуально/бумажно",
+        "pnlcard_portfolio_caption": "🖼️ Бумажный портфель Memeify — стоимость ${equity:,.2f} ({ret:+.2f}%) · виртуально/бумажно",
+        "pnlcard_none": "🖼️ У вас ещё нет закрытых сделок для карточки PnL. Сначала сделайте тренировочную покупку через /buy!",
+        "smart_admin_only": "🐋 Эта команда только для админа.",
+        "smart_invalid": "❌ Недействительный адрес кошелька (нужен base58 длиной 32–44 символа).",
+        "smart_added": "✅ Кошелёк добавлен в список smart money ({count} кошельков):\n{address}",
+        "smart_exists": "ℹ️ Этот кошелёк уже в списке.",
+        "smart_removed": "✅ Кошелёк удалён из списка (осталось: {count}):\n{address}",
+        "smart_not_found": "❌ Этого кошелька нет в списке.",
+        "smart_list_title": "🐋 Список smart money ({count} кошельков):",
+        "smart_list_empty": "🐋 Список smart money пуст — RPC-вызовы не делаются.\nАдмин добавляет кошельки через /smartadd <адрес>.",
+        "smart_add_usage": "🐋 Добавить кошелёк smart money (только админ):\n/smartadd <адрес кошелька Solana>",
+        "smart_del_usage": "🐋 Удалить кошелёк smart money (только админ):\n/smartdel <адрес кошелька Solana>",
+        "smart_cluster": "🐋🐋🐋 Кластерное оповещение smart money! {count} наблюдаемых кошельков одновременно купили {symbol}:\n{wallets}",
+        "smart_cluster_hint": "⚠️ Только оповещение — автоматической покупки нет. Сначала проверьте через /radar.",
+        "smart_hint": "Админ может добавлять кошельки через /smartadd <адрес>; когда 3+ наблюдаемых кошельков купят одну монету, я пришлю кластерное оповещение.",
+        "event_unknown": "ℹ️ Событие {kind} для {symbol}",
+    },
+    "zh": {
+        "btn_report": "🗞️ 今日报告", "btn_pnlcard": "🖼️ 盈亏卡片",
+        "btn_limits": "⏳ 限价单", "btn_palerts": "🎯 价格提醒",
+        "btn_rug_on": "🛡️ Rug 守卫：开（自动退出）",
+        "btn_rug_off": "🛡️ Rug 守卫：关（仅提醒）",
+        "btn_daily_on": "🗞️ 每日报告：开",
+        "btn_daily_off": "🗞️ 每日报告：关",
+        "btn_rules": "🎯 限价", "btn_cancel_order": "❌ 取消",
+        "btn_delete_alert": "🗑 删除", "btn_trailing_off": "移动止损：关",
+        "btn_back_portfolio": "⬅️ 组合",
+        "reason_trailing_stop": "移动止损",
+        "reason_rug_guard": "Rug 守卫（流动性崩盘）",
+        "reason_limit_order": "限价单",
+        "start_new": ("🎯 持仓限价：/rules <mint 或符号> [止损%] [止盈%] [移动止损%]\n"
+                      "⏳ 限价单：/limit buy|sell … 与 /limits\n"
+                      "🎯 价格提醒：/palert <mint> <价格> 与 /palerts\n"
+                      "🗞️ 每日报告：/report · 🖼️ 盈亏卡片：/pnlcard"),
+        "help_new": ("🎯 每个持仓的限价：\n"
+                     "• /rules <mint 或符号> [止损%] [止盈%] [移动止损%] — 例如 /rules ABC -5 30 10（移动止损 0 = 关）\n"
+                     "⏳ 限价单（虚拟）：\n"
+                     "• /limit buy <mint> <金额 $> <触发价>\n"
+                     "• /limit sell <mint 或符号> <金额 $ | all> <触发价>\n"
+                     "• /limits — 未成交订单 + 取消\n"
+                     "🎯 价格提醒：\n"
+                     "• /palert <mint> <目标价> — 方向自动判断（高于/低于当前价）\n"
+                     "• /palerts — 活跃提醒 + 删除\n"
+                     "🛡️ Rug 守卫：按钮在主菜单中；开 = 流动性崩盘时自动退出，关 = 仅提醒。\n"
+                     "🗞️ /report 今日报告 · 🖼️ /pnlcard 最近交易的盈亏卡片\n"
+                     "🐋 聪明钱（仅管理员）：/smartadd <地址> · /smartdel <地址> · /smartlist"),
+        "rules_usage": "🎯 持仓限价：\n/rules <mint 或符号> [止损%] [止盈%] [移动止损%]\n例如：/rules ABC -5 30 10\n移动止损 0 表示关闭。不带数字时我会显示当前限价。",
+        "rules_number": "❌ 限价必须是数字。例如：/rules ABC -5 30 10",
+        "rules_set": "✅ 已设置 {symbol} 的限价：\n{line}",
+        "rules_current": "🎯 {symbol} 当前限价：\n{line}",
+        "rules_choose": "🎯 为 {symbol} 选择限价：\n{line}",
+        "rules_line": "🛑 止损 {sl}% | 🎯 止盈 {tp}% | 📈 移动止损 {trailing}",
+        "trailing_off_word": "关",
+        "limit_usage": "⏳ 限价单（虚拟资金）：\n/limit buy <mint> <金额 $> <触发价>\n/limit sell <mint 或符号> <金额 $ | all> <触发价>\n例如：/limit buy <mint> 10 0.0001",
+        "limit_number": "❌ 金额和触发价必须是数字。例如：/limit buy <mint> 10 0.0001",
+        "limit_set": "✅ 限价{side}已下单：{symbol} — {usd} @ 触发价 {trigger}\n价格到达时自动执行（练习）。列表：/limits",
+        "side_buy": "买入", "side_sell": "卖出",
+        "limits_title": "⏳ 未成交限价单（虚拟）：",
+        "limits_empty": "⏳ 你没有未成交的限价单。\n创建：/limit buy <mint> <金额 $> <触发价>",
+        "limit_line": "• {side} {symbol} — {usd} @ 触发价 {trigger}（到期：{expires}）",
+        "limit_cancelled": "✅ 限价单已取消。",
+        "limit_cancel_fail": "❌ 未找到该订单（可能已成交或已取消）。",
+        "limit_filled": "✅ 限价{side}已成交：{symbol} — {usd} @ {price}（练习）",
+        "limit_failed": "❌ {symbol} 的限价单无法成交：{error}",
+        "limit_expired": "⌛ {symbol} 的限价{side}已到期（未达到触发价 {trigger}）。",
+        "palert_usage": "🎯 价格提醒：\n/palert <mint> <目标价>\n例如：/palert <mint> 0.001\n方向自动判断：目标高于当前价 = 上涨提醒，低于 = 下跌提醒。",
+        "palert_number": "❌ 目标价必须是数字。例如：/palert <mint> 0.001",
+        "palert_set": "✅ 价格提醒已设置：{symbol} — 价格{direction} {target} 时我会通知你。（当前：{current}）",
+        "direction_above": "涨到上方", "direction_below": "跌到下方",
+        "palerts_title": "🎯 活跃价格提醒：",
+        "palerts_empty": "🎯 你没有活跃的价格提醒。\n创建：/palert <mint> <目标价>",
+        "palert_line": "• {symbol} — 价格{direction} {target} 时提醒",
+        "palert_deleted": "✅ 价格提醒已删除。",
+        "palert_delete_fail": "❌ 未找到该提醒（可能已触发或已删除）。",
+        "price_alert_hit": "🎯 价格提醒 {symbol}：价格已{direction} {target} — 当前 {price}",
+        "rug_on_msg": "🛡️ Rug 守卫已开启：如果你的持仓流动性崩盘，我会自动退出并通知你。（练习）",
+        "rug_off_msg": "🛡️ Rug 守卫已关闭：流动性崩盘时我只会提醒，不自动退出。",
+        "daily_on_msg": "🗞️ 每日报告已开启：我会在每晚德黑兰时间约 21:00 发送你的组合报告。",
+        "daily_off_msg": "🗞️ 每日报告已关闭。",
+        "rug_alert": "🚨🚨 Rug 提醒 {symbol}！流动性从 ${entry_liquidity:,.0f} 崩盘到 ${liquidity:,.0f}（下跌 {drop:.0f}%）。Rug 守卫已关闭，所以我没有自动退出——请你自己决定！",
+        "rug_exit": "🛡️ Rug 守卫：由于流动性崩盘到 ${liquidity:,.0f}，我已自动平仓 {symbol}。盈亏 ${pnl:+,.2f} ({pct:+.1f}%) — 练习。",
+        "feature_unavailable": "❌ 此功能尚未准备好——请在下次更新后再试。",
+        "report_title": "🗞️ Memeify 每日报告 — {date}（德黑兰）",
+        "report_equity": "🏦 总价值：${equity:,.2f}（现金 ${cash:,.2f} + 持仓 ${open_value:,.2f}）",
+        "report_day_pnl": "📅 今日已平仓盈亏：${pnl:+,.2f} — {count} 笔交易（胜 {wins} / 负 {losses}）",
+        "report_unrealised": "📈 持仓未实现盈亏：${value:+,.2f}",
+        "report_open_title": "📌 当前持仓：",
+        "report_open_line": "• {symbol} — ${size:.0f} @ 买入价 {entry}",
+        "report_no_open": "📌 你没有持仓。",
+        "report_league_title": "🏆 联赛表：",
+        "report_itachi_title": "🦊 Itachi（Grok 练习机器人）：",
+        "report_itachi_line": "• {name}：${balance:,.2f}（起始 ${start:,.2f}，{ret:+.1f}%）— 已平仓 {trades} 笔",
+        "report_itachi_none": "• Itachi 数据不可用。",
+        "weekly_title": "🏆 Memeify 每周联赛 — {date}（德黑兰）",
+        "report_virtual": "⚠️ 一切都是虚拟资金——练习，不是真实交易。",
+        "pnlcard_caption": "🖼️ {symbol} — 盈亏 ${pnl:+,.2f} ({pct:+.1f}%) · Memeify · 虚拟/模拟",
+        "pnlcard_portfolio_caption": "🖼️ Memeify 虚拟组合 — 价值 ${equity:,.2f} ({ret:+.2f}%) · 虚拟/模拟",
+        "pnlcard_none": "🖼️ 你还没有已平仓交易可制作盈亏卡片。先用 /buy 进行一笔练习买入！",
+        "smart_admin_only": "🐋 此命令仅限管理员。",
+        "smart_invalid": "❌ 钱包地址无效（必须是 32–44 个字符的 base58）。",
+        "smart_added": "✅ 钱包已加入聪明钱观察名单（共 {count} 个）：\n{address}",
+        "smart_exists": "ℹ️ 该钱包已在观察名单中。",
+        "smart_removed": "✅ 钱包已从观察名单移除（剩余 {count} 个）：\n{address}",
+        "smart_not_found": "❌ 该钱包不在观察名单中。",
+        "smart_list_title": "🐋 聪明钱观察名单（{count} 个钱包）：",
+        "smart_list_empty": "🐋 聪明钱观察名单为空——不会发出任何 RPC 调用。\n管理员可用 /smartadd <地址> 添加钱包。",
+        "smart_add_usage": "🐋 添加聪明钱钱包（仅管理员）：\n/smartadd <Solana 钱包地址>",
+        "smart_del_usage": "🐋 移除聪明钱钱包（仅管理员）：\n/smartdel <Solana 钱包地址>",
+        "smart_cluster": "🐋🐋🐋 聪明钱集群提醒！{count} 个被观察钱包同时买入了 {symbol}：\n{wallets}",
+        "smart_cluster_hint": "⚠️ 仅提醒——不会自动买入。请先用 /radar 自行检查。",
+        "smart_hint": "管理员可用 /smartadd <地址> 添加钱包；当 3+ 个被观察钱包买入同一币时，我会发送集群提醒。",
+        "event_unknown": "ℹ️ {symbol} 的事件 {kind}",
+    },
+}
+
+for _lang, _entries in _EXTRA_TEXT.items():
+    TEXT[_lang].update(_entries)
+
+# Errors from paper.set_position_rules / orders.py (short Persian strings,
+# same convention as the rest of _ERROR_PATTERNS).
+_ERROR_PATTERNS.extend([
+    (r"^حد ضرر باید بین .* باشد$", {
+        "en": "Stop loss must be between -90% and -0.1%.",
+        "ru": "Стоп-лосс должен быть от -90% до -0.1%.",
+        "zh": "止损必须在 -90% 到 -0.1% 之间。"}),
+    (r"^حد سود باید بین .* باشد$", {
+        "en": "Take profit must be between +0.1% and +1000%.",
+        "ru": "Тейк-профит должен быть от +0.1% до +1000%.",
+        "zh": "止盈必须在 +0.1% 到 +1000% 之间。"}),
+    (r"^تریلینگ باید بین .* باشد.*$", {
+        "en": "Trailing stop must be between 0.1% and 50% (0 = off).",
+        "ru": "Трейлинг должен быть от 0.1% до 50% (0 = выкл.).",
+        "zh": "移动止损必须在 0.1% 到 50% 之间（0 = 关）。"}),
+    (r"^سمت سفارش باید buy یا sell باشد$", {
+        "en": "Order side must be buy or sell.",
+        "ru": "Сторона ордера должна быть buy или sell.",
+        "zh": "订单方向必须是 buy 或 sell。"}),
+    (r"^قیمت تریگر باید بزرگ‌تر از صفر باشد$", {
+        "en": "The trigger price must be greater than zero.",
+        "ru": "Триггерная цена должна быть больше нуля.",
+        "zh": "触发价必须大于零。"}),
+    (r"^قیمت هدف باید بزرگ‌تر از صفر باشد$", {
+        "en": "The target price must be greater than zero.",
+        "ru": "Целевая цена должна быть больше нуля.",
+        "zh": "目标价必须大于零。"}),
+    (r"^جهت هشدار باید above یا below باشد$", {
+        "en": "Alert direction must be above or below.",
+        "ru": "Направление оповещения должно быть above или below.",
+        "zh": "提醒方向必须是 above 或 below。"}),
+    (r"^مدت اعتبار سفارش باید بزرگ‌تر از صفر باشد$", {
+        "en": "Order lifetime must be greater than zero.",
+        "ru": "Срок действия ордера должен быть больше нуля.",
+        "zh": "订单有效期必须大于零。"}),
+    (r"^حداکثر (.+?) سفارش محدود باز هم‌زمان می‌تونی داشته باشی$", {
+        "en": "You can have at most {0} open limit orders at once.",
+        "ru": "Одновременно может быть не более {0} открытых лимитных ордеров.",
+        "zh": "同时最多只能有 {0} 个未成交限价单。"}),
+    (r"^حداکثر (.+?) هشدار قیمت هم‌زمان می‌تونی داشته باشی$", {
+        "en": "You can have at most {0} price alerts at once.",
+        "ru": "Одновременно может быть не более {0} ценовых оповещений.",
+        "zh": "同时最多只能有 {0} 个价格提醒。"}),
+    (r"^این تنظیم وجود ندارد$", {
+        "en": "That setting does not exist.",
+        "ru": "Такой настройки нет.", "zh": "该设置不存在。"}),
+    (r"^مقدار تنظیم باید true یا false باشد$", {
+        "en": "Setting value must be true or false.",
+        "ru": "Значение настройки должно быть true или false.",
+        "zh": "设置值必须是 true 或 false。"}),
+])
+
+for _lang, _word in (("fa", "همه"), ("en", "all"), ("ru", "всё"), ("zh", "全部")):
+    TEXT[_lang]["all_word"] = _word
+
+# Smart-money auto-discovery strings (admin review UI; admin sees fa).
+_DISCOVERY_TEXT = {
+    "fa": {
+        "disc_done": "🔎 کشف اسمارت‌مانی انجام شد: {pools} استخر بررسی شد، {new} کاندیدای تازه، {pending} در انتظار تأیید، {auto} تأیید خودکار.\nبررسی: /smartcandidates",
+        "disc_skipped": "🔎 کشف اسمارت‌مانی فعلاً رد شد ({reason}) — نتیجه‌های قبلی سر جاشونن. بررسی: /smartcandidates",
+        "disc_candidates_title": "🐋 کاندیداهای اسمارت‌مانی ({count} در انتظار تأیید):",
+        "disc_candidates_empty": "🐋 کاندیدای در انتظاری نیست. با /smartdiscover کشف رو اجرا کن.",
+        "disc_candidate_line": "• امتیاز {score}/100 — {address}\n  شواهد: {evidence}",
+        "disc_evidence": "{symbol} (${volume:,.0f})",
+        "disc_approve_btn": "✅ تأیید", "disc_reject_btn": "❌ رد",
+        "disc_approved": "✅ کیف تأیید و به واچ‌لیست اضافه شد ({count} کیف):\n{address}",
+        "disc_rejected": "❌ کاندیدا رد شد و دیگه پیشنهاد نمی‌شه:\n{address}",
+        "disc_not_found": "❌ این کاندیدا پیدا نشد (شاید قبلاً بررسی شده).",
+        "disc_new_notify": "🐋 {count} کاندیدای تازه‌ی اسمارت‌مانی پیدا شد — با /smartcandidates بررسی و تأیید/رد کن.",
+        "disc_limits": "⚠️ محدودیت صادقانه: تریدهای GeckoTerminal نمونه‌ای و اخیرن، سود واقعی کیف بدون API کلیددار معلوم نیست؛ امتیاز فقط هیوریستیکه (خرید زودهنگامِ تکرارشونده روی کوین‌های برنده)، نه سود اثبات‌شده.",
+        "disc_help": "🔎 کشف خودکار کیف (فقط ادمین): /smartdiscover اجرا · /smartcandidates بررسی کاندیداها",
+    },
+    "en": {
+        "disc_done": "🔎 Smart-money discovery done: {pools} pools checked, {new} new candidates, {pending} pending approval, {auto} auto-approved.\nReview: /smartcandidates",
+        "disc_skipped": "🔎 Smart-money discovery skipped for now ({reason}) — previous results are kept. Review: /smartcandidates",
+        "disc_candidates_title": "🐋 Smart-money candidates ({count} pending approval):",
+        "disc_candidates_empty": "🐋 No pending candidates. Run discovery with /smartdiscover.",
+        "disc_candidate_line": "• Score {score}/100 — {address}\n  Evidence: {evidence}",
+        "disc_evidence": "{symbol} (${volume:,.0f})",
+        "disc_approve_btn": "✅ Approve", "disc_reject_btn": "❌ Reject",
+        "disc_approved": "✅ Wallet approved and added to the watchlist ({count} wallets):\n{address}",
+        "disc_rejected": "❌ Candidate rejected; it will not be suggested again:\n{address}",
+        "disc_not_found": "❌ That candidate was not found (it may already have been reviewed).",
+        "disc_new_notify": "🐋 {count} new smart-money candidate(s) found — review with /smartcandidates to approve/reject.",
+        "disc_limits": "⚠️ Honest limits: GeckoTerminal trades are sampled/recent only, true wallet PnL is unknown without a keyed API; the score is a heuristic (repeat early buys on winner tokens), not proven profit.",
+        "disc_help": "🔎 Auto wallet discovery (admin only): /smartdiscover run · /smartcandidates review candidates",
+    },
+    "ru": {
+        "disc_done": "🔎 Поиск smart money завершён: проверено пулов: {pools}, новых кандидатов: {new}, ожидают одобрения: {pending}, автоодобрено: {auto}.\nПроверка: /smartcandidates",
+        "disc_skipped": "🔎 Поиск smart money пока пропущен ({reason}) — прежние результаты сохранены. Проверка: /smartcandidates",
+        "disc_candidates_title": "🐋 Кандидаты smart money ({count} ожидают одобрения):",
+        "disc_candidates_empty": "🐋 Ожидающих кандидатов нет. Запустите поиск через /smartdiscover.",
+        "disc_candidate_line": "• Оценка {score}/100 — {address}\n  Доказательства: {evidence}",
+        "disc_evidence": "{symbol} (${volume:,.0f})",
+        "disc_approve_btn": "✅ Одобрить", "disc_reject_btn": "❌ Отклонить",
+        "disc_approved": "✅ Кошелёк одобрен и добавлен в список ({count} кошельков):\n{address}",
+        "disc_rejected": "❌ Кандидат отклонён и больше предлагаться не будет:\n{address}",
+        "disc_not_found": "❌ Кандидат не найден (возможно, уже рассмотрен).",
+        "disc_new_notify": "🐋 Найдено новых кандидатов smart money: {count} — проверьте через /smartcandidates.",
+        "disc_limits": "⚠️ Честные ограничения: сделки GeckoTerminal — только выборка недавних, истинная прибыль кошелька без API с ключом неизвестна; оценка — эвристика (повторные ранние покупки токенов-победителей), а не доказанная прибыль.",
+        "disc_help": "🔎 Автопоиск кошельков (только админ): /smartdiscover запуск · /smartcandidates проверка кандидатов",
+    },
+    "zh": {
+        "disc_done": "🔎 聪明钱发现完成：检查了 {pools} 个池子，{new} 个新候选，{pending} 个待批准，{auto} 个自动批准。\n查看：/smartcandidates",
+        "disc_skipped": "🔎 聪明钱发现暂时跳过（{reason}）——之前的结果保留。查看：/smartcandidates",
+        "disc_candidates_title": "🐋 聪明钱候选（{count} 个待批准）：",
+        "disc_candidates_empty": "🐋 没有待批准的候选。用 /smartdiscover 运行发现。",
+        "disc_candidate_line": "• 评分 {score}/100 — {address}\n  证据：{evidence}",
+        "disc_evidence": "{symbol} (${volume:,.0f})",
+        "disc_approve_btn": "✅ 批准", "disc_reject_btn": "❌ 拒绝",
+        "disc_approved": "✅ 钱包已批准并加入观察名单（共 {count} 个）：\n{address}",
+        "disc_rejected": "❌ 候选已拒绝，不会再被推荐：\n{address}",
+        "disc_not_found": "❌ 未找到该候选（可能已被审核）。",
+        "disc_new_notify": "🐋 发现 {count} 个新的聪明钱候选——用 /smartcandidates 审核批准/拒绝。",
+        "disc_limits": "⚠️ 诚实说明：GeckoTerminal 交易只是抽样/近期数据，没有带密钥的 API 就无法知道钱包真实盈亏；评分只是启发式（在赢家代币上重复早期买入），不是已证明的利润。",
+        "disc_help": "🔎 自动发现钱包（仅管理员）：/smartdiscover 运行 · /smartcandidates 审核候选",
+    },
+}
+for _lang, _entries in _DISCOVERY_TEXT.items():
+    TEXT[_lang].update(_entries)
+
+# DexScreener enrichment in alerts (profile links / paid boost caution).
+_ENRICH_TEXT = {
+    "fa": {"alert_links": "🔗 لینک‌ها: {links}",
+           "alert_boosted": "🚀 بوست پولی دارد (تبلیغ ≠ کیفیت)"},
+    "en": {"alert_links": "🔗 Links: {links}",
+           "alert_boosted": "🚀 Has a paid boost (advertising ≠ quality)"},
+    "ru": {"alert_links": "🔗 Ссылки: {links}",
+           "alert_boosted": "🚀 Есть платный буст (реклама ≠ качество)"},
+    "zh": {"alert_links": "🔗 链接：{links}",
+           "alert_boosted": "🚀 有付费推广（广告 ≠ 质量）"},
+}
+for _lang, _entries in _ENRICH_TEXT.items():
+    TEXT[_lang].update(_entries)
