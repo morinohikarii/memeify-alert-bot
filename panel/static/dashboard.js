@@ -679,9 +679,9 @@
         + "<td><b>" + esc(name) + "</b></td>"
         + "<td class='tnum'>" + fmtUsd(e.equity_usd) + "</td>"
         + "<td class='tnum " + cls + "'>" + fmtPct(e.total_return_pct, true) + "</td>";
-      if (!COMPACT) row += "<td class='tnum'>" + (e.trades || 0) + "</td>";
+      if (!COMPACT) row += "<td class='tnum col-trades'>" + (e.trades || 0) + "</td>";
       row += "<td class='tnum'>" + fmtPct(e.win_rate_pct) + "</td>";
-      if (!COMPACT) row += "<td class='tnum'>" + (e.open_positions || 0) + "</td>";
+      if (!COMPACT) row += "<td class='tnum col-open'>" + (e.open_positions || 0) + "</td>";
       return row + "</tr>";
     }).join("");
   }
@@ -695,12 +695,12 @@
     el.innerHTML = rows.map(function (m) {
       var h24 = m.price_change_h24;
       var cls = (h24 == null) ? "" : (Number(h24) >= 0 ? "gain" : "loss");
-      var row = "<tr><td><b>" + esc(m.symbol || "?") + "</b><br><span class='dim small'>" + esc(m.name || "") + "</span></td>"
+      var row = "<tr><td class='col-coin'><b>" + esc(m.symbol || "?") + "</b><br><span class='dim small'>" + esc(m.name || "") + "</span></td>"
         + "<td class='tnum'>" + fmtPrice(m.price_usd) + "</td>"
         + "<td class='tnum " + cls + "'>" + fmtPct(h24, true) + "</td>";
-      if (!COMPACT) row += "<td class='tnum'>" + fmtPct(m.price_change_h1, true) + "</td>";
-      row += "<td class='tnum'>" + fmtUsd(m.volume_h24_usd, 0) + "</td>";
-      if (!COMPACT) row += "<td class='tnum'>" + fmtUsd(m.liquidity_usd, 0) + "</td>";
+      if (!COMPACT) row += "<td class='tnum col-h1'>" + fmtPct(m.price_change_h1, true) + "</td>";
+      row += "<td class='tnum col-vol'>" + fmtUsd(m.volume_h24_usd, 0) + "</td>";
+      if (!COMPACT) row += "<td class='tnum col-liq'>" + fmtUsd(m.liquidity_usd, 0) + "</td>";
       return row + "</tr>";
     }).join("");
   }
