@@ -14,8 +14,13 @@ modules (scanner, paper, rug_radar, storage) are imported from there.
 Endpoints (JSON unless noted, {"ok": true, ...} on success):
   GET  /                  dashboard HTML (Persian RTL, dark glass)
   GET  /app               Telegram Mini App page (compact mobile layout)
+  GET  /chart             TradingView-style meme chart + paper order panel
   GET  /static/dashboard.js
+  GET  /static/chart.js
   GET  /health            {"ok": true}
+  GET  /api/chart?mint=…&tf=1m|5m|15m|1h|4h|1d
+                          OHLCV candles (GeckoTerminal) + token meta
+                          (DexScreener); upstream cached ~30s
   GET  /api/status        portfolio stats + open positions w/ live prices
   GET  /api/alerts        recent alert records, newest first
   GET  /api/league        paper-trading league leaderboard
@@ -54,8 +59,11 @@ import os
 import re
 import socketserver
 import sys
+import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 
 PANEL_DIR = os.path.dirname(os.path.abspath(__file__))
 BOT_DIR = os.path.dirname(PANEL_DIR)
@@ -351,6 +359,170 @@ def topup_info(pf):
     }
 
 
+# ------------------------------------------------------- chart (OHLCV) ----
+# Candles come from GeckoTerminal's free public API (no key; verified
+# from SG 2026-12-11 for minute/hour/day aggregates on both liquid and
+# pump.fun pools). The pool address is resolved per mint through
+# DexScreener (best_solana_pair). GeckoTerminal rate-limits hard
+# (HTTP 429 after a handful of rapid calls), so upstream responses are
+# cached ~30s per (pool, timeframe) and a stale cache is served rather
+# than an error when the limit is hit.
+
+CHART_TFS = {
+    "1m": ("minute", 1),
+    "5m": ("minute", 5),
+    "15m": ("minute", 15),
+    "1h": ("hour", 1),
+    "4h": ("hour", 4),
+    "1d": ("day", 1),
+}
+CHART_CANDLE_LIMIT = 300
+CHART_CACHE_TTL = 30.0
+GECKOTERMINAL_BASE = "https://api.geckoterminal.com/api/v2"
+_chart_cache = {}  # (pool, tf) -> (fetched_at_epoch, candles)
+_chart_lock = threading.Lock()
+
+
+def parse_ohlcv(payload):
+    """GeckoTerminal OHLCV payload -> [{t,o,h,l,c,v}] oldest first.
+
+    Pure function. Malformed rows are dropped, never raised on.
+    """
+    rows = (((payload or {}).get("data") or {}).get("attributes") or {}).get(
+        "ohlcv_list") or []
+    candles = []
+    for row in rows:
+        try:
+            t, o, h, l, c, v = row[:6]
+            candle = {"t": int(t), "o": float(o), "h": float(h),
+                      "l": float(l), "c": float(c), "v": float(v)}
+        except (TypeError, ValueError, IndexError):
+            continue
+        if candle["t"] <= 0 or candle["c"] <= 0:
+            continue
+        candles.append(candle)
+    candles.sort(key=lambda x: x["t"])
+    # De-dupe by timestamp (keep the last row for a bucket).
+    deduped = {}
+    for candle in candles:
+        deduped[candle["t"]] = candle
+    return [deduped[t] for t in sorted(deduped)]
+
+
+def _gt_fetch_json(url, timeout):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "memeify-panel/1.0",
+        "Accept": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.load(resp)
+
+
+def fetch_candles(pool, tf, timeout=15, fetch_json=None, now=None):
+    """Candles for (pool, tf) with a ~30s cache.
+
+    Returns (candles, error_code). error_code is None on success,
+    "rate_limited" on GeckoTerminal 429 with no cache to fall back on,
+    "upstream" on other failures. ``fetch_json`` is injectable for tests.
+    """
+    fetch_json = fetch_json or _gt_fetch_json
+    now = time.time() if now is None else now
+    key = (pool, tf)
+    with _chart_lock:
+        cached = _chart_cache.get(key)
+    if cached and now - cached[0] < CHART_CACHE_TTL:
+        return cached[1], None
+    unit, aggregate = CHART_TFS[tf]
+    url = (f"{GECKOTERMINAL_BASE}/networks/solana/pools/{pool}"
+           f"/ohlcv/{unit}?aggregate={aggregate}"
+           f"&limit={CHART_CANDLE_LIMIT}&currency=usd")
+    try:
+        payload = fetch_json(url, timeout)
+    except urllib.error.HTTPError as exc:
+        if cached:
+            return cached[1], None  # stale beats an error page
+        return None, "rate_limited" if exc.code == 429 else "upstream"
+    except Exception:
+        if cached:
+            return cached[1], None
+        return None, "upstream"
+    candles = parse_ohlcv(payload)
+    with _chart_lock:
+        _chart_cache[key] = (now, candles)
+    return candles, None
+
+
+def chart_meta(pair, mint):
+    """Token meta for the chart header from a DexScreener pair (pure)."""
+    pair = pair or {}
+    base = pair.get("baseToken") or {}
+    chg = pair.get("priceChange") or {}
+    vol = pair.get("volume") or {}
+    txns = (pair.get("txns") or {}).get("h24") or {}
+
+    def _f(value):
+        try:
+            return float(value) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    return {
+        "mint": mint,
+        "symbol": base.get("symbol") or "?",
+        "name": base.get("name") or "?",
+        "pool": pair.get("pairAddress"),
+        "dex": pair.get("dexId"),
+        "price_usd": _f(pair.get("priceUsd")),
+        "change_m5": _f(chg.get("m5")),
+        "change_h1": _f(chg.get("h1")),
+        "change_h6": _f(chg.get("h6")),
+        "change_h24": _f(chg.get("h24")),
+        "liquidity_usd": _f((pair.get("liquidity") or {}).get("usd")),
+        "market_cap_usd": _f(pair.get("marketCap")),
+        "fdv_usd": _f(pair.get("fdv")),
+        "volume_h24_usd": _f(vol.get("h24")),
+        "buys_h24": txns.get("buys"),
+        "sells_h24": txns.get("sells"),
+        "dexscreener_url": pair.get("url"),
+    }
+
+
+def lookup_radar(state, mint):
+    """Latest stored radar score for a mint, or None (no network)."""
+    for key in ("recent_scores", "recent_alerts"):
+        for item in reversed((state or {}).get(key) or []):
+            if item.get("mint") == mint:
+                score = item.get("score", item.get("radar_score"))
+                if score is not None:
+                    return score
+    return None
+
+
+def chart_payload(cfg, state, mint, tf, client=None, fetch_json=None):
+    """(http_status, payload) for GET /api/chart. Testable with fakes."""
+    mint = (mint or "").strip()
+    if not BASE58_RE.match(mint):
+        return 400, {"ok": False, "error": "invalid_mint"}
+    if tf not in CHART_TFS:
+        return 400, {"ok": False, "error": "invalid_tf"}
+    client = client or LiveClient(cfg)
+    try:
+        pairs = client.token_pairs(mint)
+    except Exception:
+        return 502, {"ok": False, "error": "upstream"}
+    pair = best_solana_pair(pairs)
+    if not pair or not pair.get("pairAddress"):
+        return 404, {"ok": False, "error": "no_pair"}
+    candles, err = fetch_candles(pair["pairAddress"], tf,
+                                 fetch_json=fetch_json)
+    if err:
+        return (429 if err == "rate_limited" else 502), \
+            {"ok": False, "error": err}
+    meta = chart_meta(pair, mint)
+    meta["radar_score"] = lookup_radar(state, mint)
+    return 200, {"ok": True, "tf": tf, "meta": meta, "candles": candles}
+
+
 # ---------------------------------------------------------------- handler ----
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -397,8 +569,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif path == "/app":
                 self._send_file(os.path.join(PANEL_DIR, "app.html"),
                                 "text/html; charset=utf-8")
+            elif path == "/chart":
+                self._send_file(os.path.join(PANEL_DIR, "chart.html"),
+                                "text/html; charset=utf-8")
             elif path == "/static/dashboard.js":
                 self._send_file(os.path.join(STATIC_DIR, "dashboard.js"),
+                                "text/javascript; charset=utf-8")
+            elif path == "/static/chart.js":
+                self._send_file(os.path.join(STATIC_DIR, "chart.js"),
                                 "text/javascript; charset=utf-8")
             elif path == "/logo.webp":
                 self._send_file(os.path.join(STATIC_DIR, "logo.webp"),
@@ -429,6 +607,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._api_activity()
             elif path == "/api/me":
                 self._api_me()
+            elif path == "/api/chart":
+                self._api_chart(query.get("mint", [""])[0],
+                                query.get("tf", ["15m"])[0])
             else:
                 self._send_json(404, {"ok": False, "error": "not found"})
         except Exception as exc:  # never leak a stack trace to the client
@@ -572,12 +753,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _api_activity(self):
         cfg, state = self._fresh()
         # activity_events reads state["trades"] for the sell lines — hand
-        # it the admin's trades (the public activity feed is their portfolio).
+        # it the admin's trades (the public activity feed is his portfolio).
         pf = self._admin_pf(state, cfg)
         merged = dict(state)
         merged["trades"] = pf.get("trades", [])
         events = activity_events(merged, read_bot_log_tail())
         self._send_json(200, {"ok": True, "events": events})
+
+    def _api_chart(self, mint, tf):
+        cfg, state = self._fresh()
+        code, payload = chart_payload(cfg, state, mint, (tf or "15m").strip())
+        self._send_json(code, payload)
 
     # -- manual trading (initData auth, per-user) ----------------------
     def _auth_user(self):
@@ -801,13 +987,13 @@ def main(argv=None):
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8098)
     args = ap.parse_args(argv)
-    # One-time migration: the original global portfolio becomes the admin's
-    # own user portfolio (users/<admin_user_id>). Idempotent; no-op after.
+    # One-time migration: the original global portfolio becomes the
+    # admin's own user portfolio. Idempotent; no-op after.
     try:
         _state = load_state()
         if migrate_main_to_users(_state):
             save_state(_state)
-            print("ℹ️ migrated global portfolio -> the admin user portfolio")
+            print("ℹ️ migrated global portfolio -> admin user portfolio")
     except Exception as exc:
         print(f"migration skipped: {exc}")
     socketserver.ThreadingTCPServer.allow_reuse_address = True
