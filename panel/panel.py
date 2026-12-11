@@ -345,13 +345,14 @@ def init_data_user_id(init_data, token):
     return uid if uid > 0 else None
 
 
-def portfolio_view(cfg, pf, prices=None):
+def portfolio_view(cfg, pf, prices=None, enrichment=None):
     """One user's portfolio as the /api/me + /api/status payload pieces.
 
     Pure function: {"stats", "positions" (enriched with live price and
     floating P&L), "trades" (newest first)}.
     """
     prices = prices or {}
+    enrichment = enrichment or {}
     engine = PaperEngine(cfg, pf)
     stats = engine.stats(prices)
     positions = []
@@ -364,12 +365,22 @@ def portfolio_view(cfg, pf, prices=None):
             "sl_pct": pos.get("sl_pct"),
             "tp_pct": pos.get("tp_pct"),
             "trailing_pct": pos.get("trailing_pct"),
+            "icon_url": pos.get("icon_url") or (enrichment.get(pos.get("mint")) or {}).get("icon_url"),
+            "boosted": bool(pos.get("boosted") or (enrichment.get(pos.get("mint")) or {}).get("boosted")),
             "current_price_usd": cur,
             "current_price": _fmt_price(cur),
             "pnl_usd": round(pnl, 4),
             "pnl_pct": round(pnl_pct, 2),
         })
-    trades = list(reversed(pf.get("trades", [])))
+    trades = []
+    for tr in reversed(pf.get("trades", [])):
+        rec = dict(tr)  # copy: never mutate stored state
+        enr = enrichment.get(rec.get("mint")) or {}
+        if not rec.get("icon_url") and enr.get("icon_url"):
+            rec["icon_url"] = enr["icon_url"]
+        if enr.get("boosted"):
+            rec["boosted"] = True
+        trades.append(rec)
     return {"stats": stats, "positions": positions, "trades": trades}
 
 
@@ -549,7 +560,7 @@ def token_payload(cfg, state, mint, uid=None, client=None, radar=None,
         prices = {}
         if meta.get("price_usd"):
             prices[mint] = meta["price_usd"]
-        view = portfolio_view(cfg, pf, prices)
+        view = portfolio_view(cfg, pf, prices, enrichment_by_mint(state))
         for pos in view["positions"]:
             if pos.get("mint") == mint:
                 payload["my_position"] = pos
@@ -1226,7 +1237,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pf = self._admin_pf(state, cfg)
         mints = [p["mint"] for p in pf.get("positions", [])]
         prices = live_prices(cfg, mints)
-        view = portfolio_view(cfg, pf, prices)
+        view = portfolio_view(cfg, pf, prices, enrichment_by_mint(state))
         self._send_json(200, {
             "ok": True,
             "stats": view["stats"],
@@ -1406,10 +1417,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return None
         return body
 
-    def _me_payload(self, cfg, pf):
+    def _me_payload(self, cfg, pf, state=None):
         mints = [p["mint"] for p in pf.get("positions", [])]
         prices = live_prices(cfg, mints)
-        view = portfolio_view(cfg, pf, prices)
+        view = portfolio_view(cfg, pf, prices, enrichment_by_mint(state or {}))
         return {
             "ok": True,
             "stats": view["stats"],
@@ -1427,7 +1438,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         cfg, state = self._fresh()
         pf = get_user_portfolio(state, uid, cfg)
-        self._send_json(200, self._me_payload(cfg, pf))
+        self._send_json(200, self._me_payload(cfg, pf, state))
 
     def _api_buy(self):
         uid = self._auth_user()
@@ -1466,7 +1477,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": err})
             return
         save_state(state)
-        payload = self._me_payload(cfg, pf)
+        payload = self._me_payload(cfg, pf, state)
         payload["position"] = pos
         self._send_json(200, payload)
 
@@ -1506,7 +1517,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": err})
             return
         save_state(state)
-        payload = self._me_payload(cfg, pf)
+        payload = self._me_payload(cfg, pf, state)
         payload["trade"] = trade
         self._send_json(200, payload)
 
@@ -1595,7 +1606,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": err, "topup": info})
             return
         save_state(state)
-        payload = self._me_payload(cfg, pf)
+        payload = self._me_payload(cfg, pf, state)
         payload["credited_usd"] = credited
         self._send_json(200, payload)
 
@@ -1700,12 +1711,12 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8098)
     args = ap.parse_args(argv)
     # One-time migration: the original global portfolio becomes the admin's
-    # own user portfolio (users/<admin_user_id>). Idempotent; no-op after.
+    # own user portfolio (users/<admin_id>). Idempotent; no-op after.
     try:
         _state = load_state()
         if migrate_main_to_users(_state):
             save_state(_state)
-            print("ℹ️ migrated global portfolio -> admin user portfolio")
+            print("ℹ️ migrated global portfolio -> the admin's user portfolio")
     except Exception as exc:
         print(f"migration skipped: {exc}")
     socketserver.ThreadingTCPServer.allow_reuse_address = True
