@@ -23,6 +23,7 @@
     brand: ["میمیفای", "Memeify", "Memeify", "Memeify"],
     tagline: ["میم‌کوین‌های سولانا · پول کاملاً مجازی، بدون کیف پول واقعی", "Solana meme coins · fully virtual money, no real wallet", "Мемкоины Solana · полностью виртуальные деньги, без реального кошелька", "Solana 迷因币 · 完全虚拟资金，无真实钱包"],
     refresh: ["به‌روزرسانی", "Refresh", "Обновить", "刷新"],
+    chart_link: ["📈 نمودار", "📈 Chart", "📈 График", "📈 图表"],
     refreshing: ["در حال خواندن…", "Loading…", "Загрузка…", "加载中…"],
     synced_init: ["همگام شد · …", "Synced · …", "Синхронизировано · …", "已同步 · …"],
     synced: ["همگام شد · {time}", "Synced · {time}", "Синхронизировано · {time}", "已同步 · {time}"],
