@@ -274,7 +274,7 @@ class TestLeague(unittest.TestCase):
         self.assertAlmostEqual(subs["aggressive"]["positions"][0]["size_usd"], 20.0)
         self.assertEqual(stats["balanced"]["open_positions"], 1)
 
-    def test_leaderboard_orders_by_return_and_includes_mori(self):
+    def test_leaderboard_orders_by_return_and_includes_admin(self):
         cfg = fresh_config()
         state = fresh_state()
         league = papermod.League(cfg)
@@ -298,7 +298,7 @@ class TestLeague(unittest.TestCase):
             self.assertIn("equity_usd", e)
             self.assertIn("total_return_pct", e)
 
-    def test_league_reset_keeps_mori(self):
+    def test_league_reset_keeps_admin(self):
         cfg = fresh_config()
         state = fresh_state()
         main = papermod.PaperEngine(cfg, state)
@@ -306,7 +306,7 @@ class TestLeague(unittest.TestCase):
         league = papermod.League(cfg)
         league.run_cycle(state, [self._cand(price=0.001, mint="M2", symbol="S2")], {})
         league.reset(state)
-        # admin untouched, strategies wiped back to starting balance
+        # Admin untouched, strategies wiped back to starting balance
         self.assertEqual(len(state["positions"]), 1)
         self.assertAlmostEqual(state["balance_usd"], 100.0)
         for sub in state["league"]["portfolios"].values():
@@ -380,7 +380,7 @@ class TestLeague(unittest.TestCase):
         # "pump_fun" (not "pump_fun_amm"), the bonding curve holds
         # 83.94% (v1 has no pool exclusion), and its USD liquidity is
         # None. The radar handles all three; v1 filters do not. The
-        # league therefore holds nothing yet — same as the admin portfolio.
+        # league therefore holds nothing yet — same as the admin's portfolio.
         cand = next(c for c in report["candidates"] if c.get("mint") == BUY_MINT)
         self.assertEqual(cand["radar_score"], 84)
         self.assertFalse(cand["passed"])
