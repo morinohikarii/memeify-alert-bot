@@ -1,0 +1,32 @@
+{
+  "description": "REAL v1-format (0x81) pump.fun CREATE_V2 transaction, fetched live from solana-rpc.publicnode.com via SG on 2026-12-10 and detected by the listener itself. Signature 22ZdFdPDxb6UM6fiqmDajxxXnEDMp7M82NLQUW9YMyE6V71Pnmi8WSu1hF2p46MKTz81bqaUdTCKaNmv1wa1JDVq, slot 479934957, meta.err null (successful). Mint ChEdY5HPAxp3aGZtP8593mou5h9JoPZXueSNGUeKpump (MIRA / $MIRA). Positive case: the create instruction is found, mint = accounts[0], name/symbol/URI decode from Borsh strings. DexScreener pair created the same second (pairCreatedAt 1796934733000); RugCheck: mint+freeze authorities revoked, top holder 74% (fails the concentration filter, so no paper buy).",
+  "signature": "22ZdFdPDxb6UM6fiqmDajxxXnEDMp7M82NLQUW9YMyE6V71Pnmi8WSu1hF2p46MKTz81bqaUdTCKaNmv1wa1JDVq",
+  "slot": 479934957,
+  "blockTime": 1796934733,
+  "encoding": "base64",
+  "transaction_base64": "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",
+  "expected": {
+    "format": "v1",
+    "num_keys": 36,
+    "num_instructions": 5,
+    "pump_program_present": true,
+    "creates": [
+      {
+        "mint": "ChEdY5HPAxp3aGZtP8593mou5h9JoPZXueSNGUeKpump",
+        "discriminator": "d6904cec5f8b31b4",
+        "name": "MIRA",
+        "symbol": "MIRA",
+        "uri": "https://ipfs.io/ipfs/QmUANgau61Av5QnM4fCt78MiXTowb2jCpBwANh99LLv1oZ"
+      }
+    ]
+  },
+  "enrichment": {
+    "dexscreener_pairs": 1,
+    "dex_id": "pumpfun",
+    "market_cap_usd_at_create": 188.5,
+    "rugcheck_mint_authority": null,
+    "rugcheck_freeze_authority": null,
+    "rugcheck_top_holder_pct": 74.001021775917,
+    "note": "Top holder 74% exceeds the 20% concentration cap, so this coin FAILS the filter pipeline (no alert / no paper buy) \u2014 the filter working as intended."
+  }
+}
