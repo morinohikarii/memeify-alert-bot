@@ -161,6 +161,23 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   #toast.err{background:var(--loss);color:#fff}
   footer{font-size:12px;color:var(--dim);padding:20px 0 0;text-align:center}
+
+  /* mobile overflow fixes */
+  html,body{overflow-x:hidden}
+  img,svg,canvas{max-width:100%}
+  header{flex-wrap:wrap}
+  .ohlc{overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .avail,.est{gap:8px}
+  .avail b,.est b{white-space:nowrap}
+  .tok-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+  .tok-sym,.tok-name{overflow-wrap:anywhere}
+  .statgrid .val{overflow-wrap:anywhere}
+  @media(max-width:480px){
+    .card{padding:14px}
+    .row input{min-width:0}
+    .tok-price{font-size:22px}
+    #tv-container{height:420px}
+  }
 </style>
 </head>
 <body>
