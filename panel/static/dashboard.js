@@ -47,13 +47,13 @@
     lab_sub: ["ایده‌های ارتقا برای نسخه‌ی بهتر؛ هیچ‌کدام روی بات اعمال نشده‌اند و تا وقتی خودت تأیید نکنی، بات با همین قوانین فعلی کار می‌کند.", "Upgrade ideas for a better version; none are applied, and until you approve them the bot keeps running with the current rules.", "Идеи улучшений для новой версии; ни одна не применена, и пока вы не одобрите, бот работает по текущим правилам.", "升级改进想法；均未应用，在你批准之前，机器人将继续按当前规则运行。"],
     up1_t: ["فیکس فیلتر bonding-curve", "Fix the bonding-curve filter", "Исправить фильтр bonding-curve", "修复 bonding-curve 筛选"],
     up1_p: ["فیلترها کوین‌های تازه‌ی bonding-curve را رد می‌کنند چون بزرگ‌ترین هولدر (خود منحنی) بالای سقف ۲۰٪ است و نقدینگی دلاری ندارند؛ فیکس: پذیرش pump_fun، حذف حساب استخر از تمرکز، و امتیاز جزئی برای منحنی.", "The filters reject fresh bonding-curve coins because the largest holder (the curve itself) is above the 20% cap and they have no USD liquidity; the fix: accept pump_fun, exclude the pool account from concentration, and give partial credit for the curve.", "Фильтры отклоняют новые монеты bonding-curve, потому что крупнейший держатель (сама кривая) выше лимита 20%, а ликвидности в USD нет; исправление: принимать pump_fun, исключать счёт пула из концентрации и давать частичный балл за кривую.", "筛选会拒绝新的 bonding-curve 代币，因为最大持有者（曲线本身）超过 20% 上限且没有美元流动性；修复方法：接受 pump_fun、将池账户排除在集中度之外，并为曲线给予部分分数。"],
-    up1_status: ["اعمال نشده — منتظر تأیید ادمین", "Not applied — waiting for the admin's approval", "Не применено — ждёт одобрения админа", "未应用 — 等待 the admin 批准"],
+    up1_status: ["اعمال نشده — منتظر تأیید ادمین", "Not applied — waiting for the admin's approval", "Не применено — ждёт одобрения админа", "未应用 — 等待管理员批准"],
     up2_t: ["حد سود پلکانی + حد ضرر متحرک", "Laddered take-profit + trailing stop", "Лестничный тейк-профит + трейлинг-стоп", "阶梯止盈 + 移动止损"],
     up2_p: ["به‌جای حد سود ثابت ۵۰٪، با رشد قیمت حد ضرر بالا کشیده می‌شود تا سود حفظ شود و روندهای بزرگ جا نمانند.", "Instead of a fixed 50% take-profit, the stop-loss trails up as the price grows, locking in profit without missing big runs.", "Вместо фиксированного тейк-профита 50% стоп-лосс подтягивается вверх с ростом цены, сохраняя прибыль и не упуская большие движения.", "不再使用固定的 50% 止盈，而是随着价格上涨上移止损，锁定利润且不错过大的行情。"],
     up3_t: ["امتیاز هولدر واقعی به‌جای پروکسی", "Real holder score instead of a proxy", "Настоящий балл держателей вместо прокси", "用真实持有者评分代替代理指标"],
     up3_p: ["الان تمرکز هولدرها از داده‌ی RugCheck می‌آید؛ با یک RPC پایدار سولانا می‌شود سن کیف پول سازنده و هولدر واقعی را حساب کرد.", "Holder concentration currently comes from RugCheck data; with a stable Solana RPC we could compute creator-wallet age and real holders.", "Концентрация держателей сейчас берётся из данных RugCheck; со стабильным RPC Solana можно считать возраст кошелька создателя и реальных держателей.", "目前持有者集中度来自 RugCheck 数据；有了稳定的 Solana RPC，就可以计算创建者钱包年龄和真实持有者。"],
     up4_t: ["کپی‌ترید اسمارت‌مانی", "Smart-money copy trading", "Копитрейдинг смарт-мани", "聪明钱跟单"],
-    up4_p: ["خریدهای کیف‌پول‌های منتخب ردیابی و هشدار داده می‌شوند؛ برای روشن‌شدن نیاز به آدرس کیف‌پول‌های ادمین دارد.", "Buys by selected wallets are tracked and alerted; turning it on needs the admin's wallet addresses.", "Покупки выбранных кошельков отслеживаются с оповещениями; для включения нужны адреса кошельков админа.", "跟踪所选钱包的买入并发出提醒；启用需要 the admin 的钱包地址。"],
+    up4_p: ["خریدهای کیف‌پول‌های منتخب ردیابی و هشدار داده می‌شوند؛ برای روشن‌شدن نیاز به آدرس کیف‌پول‌های ادمین دارد.", "Buys by selected wallets are tracked and alerted; turning it on needs the admin's wallet addresses.", "Покупки выбранных кошельков отслеживаются с оповещениями; для включения нужны адреса кошельков админа.", "跟踪所选钱包的买入并发出提醒；启用需要 管理员的钱包地址。"],
     league_h: ["🏆 لیگ پیپرتریدینگ", "🏆 Paper-trading league", "🏆 Лига бумажной торговли", "🏆 模拟交易联赛"],
     league_sub: ["همه با همون سیگنال‌ها ترید می‌کنن؛ فقط سبک ریسک فرق داره.", "Everyone trades the same signals; only the risk style differs.", "Все торгуют по одним сигналам; отличается только стиль риска.", "大家用相同的信号交易，只是风险风格不同。"],
     th_strategy: ["استراتژی", "Strategy", "Стратегия", "策略"],
@@ -163,7 +163,7 @@
     radar_word: ["رادار", "Radar", "Радар", "雷达"],
     source_word: ["منبع", "Source", "Источник", "来源"],
     no_alerts: ["هنوز هشداری ثبت نشده — با اولین خرید تمرینی اینجا میاد.", "No alert recorded yet — it will appear with the first practice buy.", "Оповещений пока нет — они появятся при первой учебной покупке.", "尚无提醒记录——第一次模拟买入时会出现。"],
-    league_admin: ["👤 ادمین (تو)", "👤 Admin (you)", "👤 админа (вы)", "👤 管理员（你）"],
+    league_admin: ["👤 ادمین (تو)", "👤 Admin (you)", "👤 Админ (вы)", "👤 管理员（你）"],
     league_conservative: ["🛡️ محافظه‌کار", "🛡️ Conservative", "🛡️ Консервативная", "🛡️ 保守型"],
     league_balanced: ["⚖️ متعادل", "⚖️ Balanced", "⚖️ Сбалансированная", "⚖️ 平衡型"],
     league_aggressive: ["🔥 پرریسک", "🔥 Aggressive", "🔥 Агрессивная", "🔥 激进型"],
@@ -347,6 +347,32 @@
     return "<a class='token-link' href='/token?mint=" + encodeURIComponent(mint) + "'>"
       + labelHtml + "</a>";
   }
+  /* Whole-card navigation to the token page (closed trades + open
+     positions, like movers/alerts/watchlist). Inner links/buttons/
+     inputs keep their own behaviour. */
+  function cardAttrs(mint) {
+    if (!mint) return "";
+    return " data-token-mint='" + esc(mint) + "' role='link' tabindex='0'";
+  }
+  function bindCardNav() {
+    if (bindCardNav.done) return;
+    bindCardNav.done = true;
+    document.addEventListener("click", function (ev) {
+      if (ev.target.closest("a,button,input,select,textarea,label")) return;
+      var card = ev.target.closest("[data-token-mint]");
+      if (card) location.href = "/token?mint="
+        + encodeURIComponent(card.getAttribute("data-token-mint"));
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      var card = ev.target.closest && ev.target.closest("[data-token-mint]");
+      if (card && ev.target === card) {
+        ev.preventDefault();
+        location.href = "/token?mint="
+          + encodeURIComponent(card.getAttribute("data-token-mint"));
+      }
+    });
+  }
   /* enrichment decoration (icon_url / boosted may be absent on old
      records — then rows render exactly as before) */
   function tokenIcon(rec) {
@@ -428,7 +454,7 @@
         box.innerHTML = '<section class="card"><h2>' + esc(t("open_positions")) + '</h2>' + d.positions.map(function (p) {
           var cls = (p.pnl_usd || 0) >= 0 ? "gain" : "loss";
           var score = (p.radar_score == null) ? "—" : p.radar_score;
-          return "<div class='poscard'><div class='row1'><span class='sym tnum'>" + esc(p.symbol || "?") + "</span>"
+          return "<div class='poscard clickable'" + cardAttrs(p.mint) + "><div class='row1'><span class='sym tnum'>" + tokenIcon(p) + tokenLink(p.mint, esc(p.symbol || "?")) + boostBadge(p) + "</span>"
             + "<span class='badge'>" + esc(t("entry_score")) + " <span class='tnum'>" + score + "</span></span></div>"
             + "<div class='posgrid'>"
             + "<div><div class='lbl'>" + esc(t("size_lbl")) + "</div><div class='val tnum'>" + fmtUsd(p.size_usd) + "</div></div>"
@@ -448,11 +474,11 @@
         trEl.innerHTML = d.trades.map(function (tr) {
           var cls = (tr.pnl_usd || 0) > 0 ? "gain" : "loss";
           var score = (tr.radar_score == null) ? "—" : tr.radar_score;
-          return "<div class='trade'><div class='row1'><span class='sym tnum'>" + esc(tr.symbol || "?") + "</span>"
+          return "<div class='trade clickable'" + cardAttrs(tr.mint) + "><div class='row1'><span class='sym tnum'>" + tokenIcon(tr) + tokenLink(tr.mint, esc(tr.symbol || "?")) + boostBadge(tr) + "</span>"
             + "<span class='pnlv " + cls + " tnum'>" + fmtSigned(tr.pnl_usd) + " (" + fmtPct(tr.pnl_pct, true) + ")</span></div>"
             + "<div class='meta'>" + esc(reasonText(tr.reason)) + " · " + esc(t("entry_score")) + " <span class='tnum'>" + score + "</span> · " + esc(t("volume_lbl")) + " <span class='tnum'>" + fmtUsd(tr.size_usd) + "</span></div>"
             + "<div class='prices'>" + esc(t("entry_word")) + " <span class='tnum'>" + fmtPrice(tr.entry_price) + "</span> ← " + esc(t("exit_word")) + " <span class='tnum'>" + fmtPrice(tr.exit_price) + "</span> · " + fmtDateTime(tr.closed_at) + "</div>"
-            + "<a href='https://dexscreener.com/solana/" + esc(tr.mint || "") + "' target='_blank' rel='noopener'>DexScreener</a></div>";
+            + (tr.mint ? "<a href='https://dexscreener.com/solana/" + esc(tr.mint) + "' target='_blank' rel='noopener'>DexScreener</a>" : "") + "</div>";
         }).join("");
       }
     }
@@ -603,8 +629,8 @@
         posEl.innerHTML = d.positions.map(function (p) {
           var cls = (p.pnl_usd || 0) >= 0 ? "gain" : "loss";
           var summary = rulesSummary(p);
-          return "<div class='poscard'><div class='row1'><span class='sym tnum'>"
-            + tokenLink(p.mint, esc(p.symbol || "?")) + "</span><span class='tnum " + cls + "'>"
+          return "<div class='poscard clickable'" + cardAttrs(p.mint) + "><div class='row1'><span class='sym tnum'>"
+            + tokenIcon(p) + tokenLink(p.mint, esc(p.symbol || "?")) + boostBadge(p) + "</span><span class='tnum " + cls + "'>"
             + fmtSigned(p.pnl_usd) + " (" + fmtPct(p.pnl_pct, true) + ")</span></div>"
             + "<div class='posgrid'><div><div class='lbl'>" + esc(t("size_lbl")) + "</div><div class='val tnum'>"
             + fmtUsd(p.size_usd) + "</div></div><div><div class='lbl'>" + esc(t("live_price")) + "</div><div class='val tnum'>"
@@ -646,7 +672,7 @@
       } else {
         trEl.innerHTML = "<h2 style='font-size:14px;margin:10px 0 4px'>" + esc(t("my_trades")) + "</h2>" + d.trades.slice(0, 5).map(function (tr) {
           var cls = (tr.pnl_usd || 0) > 0 ? "gain" : "loss";
-          return "<div class='trade'><div class='row1'><span class='sym tnum'>" + esc(tr.symbol || "?") + "</span>"
+          return "<div class='trade clickable'" + cardAttrs(tr.mint) + "><div class='row1'><span class='sym tnum'>" + tokenIcon(tr) + tokenLink(tr.mint, esc(tr.symbol || "?")) + boostBadge(tr) + "</span>"
             + "<span class='pnlv " + cls + " tnum'>" + fmtSigned(tr.pnl_usd) + " (" + fmtPct(tr.pnl_pct, true) + ")</span></div>"
             + "<div class='meta'>" + esc(reasonText(tr.reason)) + " · " + esc(t("volume_lbl")) + " <span class='tnum'>"
             + fmtUsd(tr.size_usd) + "</span> · " + fmtDateTime(tr.closed_at) + "</div></div>";
@@ -763,7 +789,7 @@
       var cls = (e.total_return_pct || 0) >= 0 ? "gain" : "loss";
       var nameKey = "league_" + e.key;
       var name = STR[nameKey] ? t(nameKey) : (e.name_fa || e.key);
-      var row = "<tr" + (e.key === "admin" ? " class='me'" : "") + "><td>" + (medals[e.rank] || e.rank + ".") + "</td>"
+      var row = "<tr" + (e.key === "mori" ? " class='me'" : "") + "><td>" + (medals[e.rank] || e.rank + ".") + "</td>"
         + "<td><b>" + esc(name) + "</b></td>"
         + "<td class='tnum'>" + fmtUsd(e.equity_usd) + "</td>"
         + "<td class='tnum " + cls + "'>" + fmtPct(e.total_return_pct, true) + "</td>";
@@ -974,6 +1000,7 @@
     bindWatchlist();
     bindRadar();
     bindManualTrade();
+    bindCardNav();
     loadAll();
     setInterval(loadAll, 30000);
   });
