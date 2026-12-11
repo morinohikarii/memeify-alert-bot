@@ -161,6 +161,35 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   .alert-card.radar-safe{border-inline-start:4px solid var(--gain);border-inline-end:1px solid var(--border)}
   .alert-card.radar-caution{border-inline-start:4px solid #d29922;border-inline-end:1px solid var(--border)}
   .alert-card.radar-danger{border-inline-start:4px solid var(--loss);border-inline-end:1px solid var(--border)}
+
+  /* mobile overflow fixes: tables scroll inside their card, never the page */
+  html,body{overflow-x:hidden}
+  img,svg,canvas{max-width:100%}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  th,td{overflow-wrap:anywhere}
+  td.tnum{white-space:nowrap;overflow-wrap:normal}
+  .summary td{white-space:nowrap}
+  .movers td.col-coin{max-width:120px}
+  header{flex-wrap:wrap}
+  .act .msg{min-width:0}
+  .alert-card{overflow-wrap:anywhere}
+  code{overflow-wrap:anywhere}
+  .trade .row1,.poscard .row1,.cand .head{flex-wrap:wrap}
+  .cand .head .sym,.trade .sym,.poscard .sym{overflow-wrap:anywhere;min-width:0}
+  .stat .val{overflow-wrap:anywhere}
+  @media(max-width:640px){
+    .card{padding:16px}
+    table{font-size:13px}
+    th,td{padding:7px 4px}
+    .col-liq,.col-h1{display:none}
+    .summary .col-total{display:none}
+    .row input{min-width:0}
+  }
+  @media(max-width:480px){
+    .col-vol{display:none}
+    .league .col-trades,.league .col-open{display:none}
+    .hero .bal{font-size:40px}
+  }
 </style>
 </head>
 <body>
@@ -240,8 +269,8 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   <section class="card">
     <h2>🏆 لیگ پیپرتریدینگ</h2>
     <p class="sub">همه با همون سیگنال‌ها ترید می‌کنن؛ فقط سبک ریسک فرق داره.</p>
-    <table><thead><tr><th>#</th><th>استراتژی</th><th>ارزش</th><th>بازده</th><th>ترید</th><th>وین‌ریت</th><th>باز</th></tr></thead>
-    <tbody id="league-body"><tr><td colspan="7" class="dim">…</td></tr></tbody></table>
+    <div class="scroll"><table class="league"><thead><tr><th>#</th><th>استراتژی</th><th>ارزش</th><th>بازده</th><th class="col-trades">ترید</th><th>وین‌ریت</th><th class="col-open">باز</th></tr></thead>
+    <tbody id="league-body"><tr><td colspan="7" class="dim">…</td></tr></tbody></table></div>
   </section>
 
   <section class="card">
@@ -251,8 +280,8 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
 
   <section class="card">
     <h2>📈 تاپ موورها</h2>
-    <table><thead><tr><th>کوین</th><th>قیمت</th><th>تغییر ۲۴ساعته</th><th>تغییر ۱ساعته</th><th>حجم ۲۴ساعته</th><th>نقدینگی</th></tr></thead>
-    <tbody id="movers-body"><tr><td colspan="6" class="dim">…</td></tr></tbody></table>
+    <div class="scroll"><table class="movers"><thead><tr><th>کوین</th><th>قیمت</th><th>تغییر ۲۴ساعته</th><th class="col-h1">تغییر ۱ساعته</th><th class="col-vol">حجم ۲۴ساعته</th><th class="col-liq">نقدینگی</th></tr></thead>
+    <tbody id="movers-body"><tr><td colspan="6" class="dim">…</td></tr></tbody></table></div>
   </section>
 
   <section class="card">
@@ -287,8 +316,8 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   <section class="card">
     <h2>📅 خلاصه‌ی روزانه</h2>
     <p id="sum-date" class="sub">…</p>
-    <table><thead><tr><th>اسکن‌شده امروز</th><th>پاس‌کرده امروز</th><th>خرید امروز</th><th>بسته‌شده امروز</th><th>اسکن کل</th><th>هشدار کل</th><th>ترید کل</th><th>وین‌ریت کل</th></tr></thead>
-    <tbody><tr><td id="sum-scanned">…</td><td id="sum-passed">…</td><td id="sum-buys">…</td><td id="sum-closes">…</td><td id="sum-total-scanned">…</td><td id="sum-total-alerts">…</td><td id="sum-total-trades">…</td><td id="sum-winrate">…</td></tr></tbody></table>
+    <div class="scroll"><table class="summary"><thead><tr><th>اسکن‌شده امروز</th><th>پاس‌کرده امروز</th><th>خرید امروز</th><th>بسته‌شده امروز</th><th class="col-total">اسکن کل</th><th class="col-total">هشدار کل</th><th class="col-total">ترید کل</th><th class="col-total">وین‌ریت کل</th></tr></thead>
+    <tbody><tr><td id="sum-scanned">…</td><td id="sum-passed">…</td><td id="sum-buys">…</td><td id="sum-closes">…</td><td class="col-total" id="sum-total-scanned">…</td><td class="col-total" id="sum-total-alerts">…</td><td class="col-total" id="sum-total-trades">…</td><td class="col-total" id="sum-winrate">…</td></tr></tbody></table></div>
   </section>
 
   <footer>⚠️ تمرینیه؛ سود تضمین‌شده نیست. امتیاز رادار فقط یک هیوریستیکه — امن بودن یعنی «مشکلی پیدا نشد»، نه «سود می‌کنه». هیچ کیف‌پول یا کلید خصوصی‌ای به این پنل وصل نیست. <span id="alerts-state"></span><br><span class="note" id="refresh-note"></span></footer>
