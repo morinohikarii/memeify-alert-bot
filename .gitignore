@@ -1,0 +1,14 @@
+# Secrets — never commit
+token.txt
+*.env
+.env
+
+# Runtime state / user data
+data/
+state.json
+*.log
+*.pid
+
+# Python
+__pycache__/
+*.pyc
