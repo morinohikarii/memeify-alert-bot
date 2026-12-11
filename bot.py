@@ -8,6 +8,18 @@ Multilingual UI (fa/en/ru/zh). Commands:
   /filters     current filter settings
   /watch       smart-money watchlist
   /language    choose fa/en/ru/zh
+  /rules <mint|symbol> [sl%] [tp%] [trailing%]  per-position limits
+  /limit buy|sell ...   limit orders (virtual)   /limits  list+cancel
+  /palert <mint> <price>  price alert            /palerts list+delete
+  /report      today's report (admin: +league+Itachi)
+  /pnlcard     PnL share card photo of the last closed trade
+  /smartadd|/smartdel|/smartlist  smart-money wallets (admin only)
+  /smartdiscover|/smartcandidates  auto wallet discovery + review
+                                  (admin only, GeckoTerminal heuristic)
+
+Rug-guard + daily-report toggles live in the main glass keyboard.
+Daily report ~21:00 and Friday league card ~20:00 Asia/Tehran are
+sent from the main loop (guarded once per day in state).
 
 The bot token lives in token.txt next to this file (one line, chmod 600).
 The file does NOT exist yet — create it after making the bot with
@@ -21,8 +33,10 @@ touched: all trades are simulated (see paper.py).
 
 import json
 import os
+import re
 import sys
 import time
+from datetime import datetime, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -36,8 +50,23 @@ from paper import (MANUAL_MAX_TRADES_PER_MIN, League, PaperEngine,
                    get_user_portfolio, manual_buy, manual_sell, run_cycle,
                    topup_portfolio, update_user_portfolios)  # noqa: E402
 from rug_radar import format_score, score_mint  # noqa: E402
-from scanner import LiveClient  # noqa: E402
-from smart_money import SmartMoneyWatcher, enrich_buy, format_buy_alert  # noqa: E402
+from scanner import LiveClient, best_solana_pair  # noqa: E402
+from smart_money import (CLUSTER_MIN_WALLETS, SmartMoneyWatcher,  # noqa: E402
+                         approve_candidate, enrich_buy, find_clusters,
+                         format_buy_alert, format_cluster_alert,
+                         pending_candidates, reject_candidate,
+                         run_discovery)
+
+try:  # orders.py (limit orders / price alerts / rug guard engine)
+    import orders
+except Exception:  # pragma: no cover - engine not deployed yet
+    orders = None
+try:  # per-position rules in paper.py (newer engine)
+    from paper import set_position_rules
+except Exception:  # pragma: no cover
+    set_position_rules = None
+import pnl_card  # noqa: E402
+import report as reportmod  # noqa: E402
 from storage import (ADMIN_USER_ID, load_config, load_state,
                      migrate_main_to_users, save_state)  # noqa: E402
 
@@ -105,10 +134,56 @@ class Telegram:
     def answer_callback(self, callback_id, text=""):
         return self.call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
 
+    def send_photo_url(self, chat_id, photo_url, caption=None,
+                       reply_markup=None):
+        """sendPhoto by URL (Telegram fetches it)."""
+        payload = {"chat_id": chat_id, "photo": photo_url}
+        if caption:
+            payload["caption"] = caption[:1024]
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        return self.call("sendPhoto", payload)
+
+    def send_photo(self, chat_id, png_bytes, caption=None, reply_markup=None):
+        """sendPhoto with a stdlib multipart/form-data body."""
+        boundary = "----memeify" + str(int(time.time() * 1000))
+        parts = []
+
+        def field(name, value):
+            parts.append(
+                f"--{boundary}\r\nContent-Disposition: form-data; "
+                f'name="{name}"\r\n\r\n{value}\r\n'.encode("utf-8"))
+
+        field("chat_id", str(chat_id))
+        if caption:
+            field("caption", caption[:1024])
+        if reply_markup:
+            field("reply_markup", json.dumps(reply_markup))
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; "
+            'name="photo"; filename="pnl-card.png"\r\n'
+            "Content-Type: image/png\r\n\r\n".encode("utf-8"))
+        parts.append(png_bytes)
+        parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+        req = urllib.request.Request(
+            self.base + "/sendPhoto", data=b"".join(parts),
+            headers={"Content-Type":
+                     f"multipart/form-data; boundary={boundary}"})
+        try:
+            with urllib.request.urlopen(req, timeout=35) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as exc:
+            try:
+                return json.load(exc)
+            except Exception:
+                return {"ok": False, "description": f"HTTP {exc.code}"}
+        except Exception as exc:
+            return {"ok": False, "description": str(exc)}
+
 
 # ------------------------------------------------------------ keyboards ----
 
-def main_keyboard(alerts_on, lang="fa"):
+def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False):
     toggle = t(lang, "btn_alerts_on" if alerts_on else "btn_alerts_off")
     rows = []
     if PANEL_URL:
@@ -121,9 +196,104 @@ def main_keyboard(alerts_on, lang="fa"):
          {"text": t(lang, "btn_watch"), "callback_data": "watch"}],
         [{"text": t(lang, "btn_league"), "callback_data": "league"}],
         [{"text": t(lang, "btn_manual"), "callback_data": "manual"}],
+        [{"text": t(lang, "btn_report"), "callback_data": "report"},
+         {"text": t(lang, "btn_pnlcard"), "callback_data": "pnlcard"}],
+        [{"text": t(lang, "btn_limits"), "callback_data": "limits"},
+         {"text": t(lang, "btn_palerts"), "callback_data": "palerts"}],
+        [{"text": t(lang, "btn_rug_on" if rug_on else "btn_rug_off"),
+          "callback_data": "rug_toggle"}],
+        [{"text": t(lang, "btn_daily_on" if daily_on else "btn_daily_off"),
+          "callback_data": "daily_toggle"}],
         [{"text": toggle, "callback_data": "alerts_toggle"}],
         [{"text": t(lang, "btn_language"), "callback_data": "language"}],
     ]
+    return {"inline_keyboard": rows}
+
+
+def _peek_portfolio(state, user_id):
+    """Existing portfolio dict or None — never creates one."""
+    users = (state or {}).get("users") or {}
+    pf = users.get(str(user_id))
+    if pf is None and str(user_id) == ADMIN_USER_ID and \
+            (state or {}).get("balance_usd") is not None:
+        return state  # pre-migration: top level is the admin's portfolio
+    return pf if isinstance(pf, dict) else None
+
+
+def get_setting(pf, key, default=False):
+    """orders.get_settings wrapper (defensive if orders.py missing)."""
+    if not isinstance(pf, dict):
+        return default
+    if orders is not None:
+        try:
+            return bool(orders.get_settings(pf).get(key, default))
+        except Exception:
+            pass
+    settings = pf.get("settings") or {}
+    return bool(settings.get(key, default))
+
+
+def set_setting(pf, key, value):
+    if orders is not None:
+        _settings, err = orders.set_setting(pf, key, bool(value))
+        return err
+    pf.setdefault("settings", {})[key] = bool(value)
+    return None
+
+
+def kb_for(cfg, state, user_id, lang):
+    """Main keyboard reflecting this user's rug/daily toggles."""
+    pf = _peek_portfolio(state, user_id)
+    return main_keyboard(state.get("alerts_on", True), lang,
+                         rug_on=get_setting(pf, "rug_auto_exit"),
+                         daily_on=get_setting(pf, "daily_report"))
+
+
+def portfolio_keyboard(pf, lang="fa"):
+    """Per-position «🎯 حدها» buttons + PnL card + back to menu."""
+    rows = []
+    for pos in (pf or {}).get("positions", []) or []:
+        rows.append([{"text": f"{t(lang, 'btn_rules')} {pos.get('symbol') or '?'}",
+                      "callback_data": f"rules:{pos.get('mint')}"}])
+    rows.append([{"text": t(lang, "btn_pnlcard"), "callback_data": "pnlcard"},
+                 {"text": t(lang, "btn_back_portfolio"),
+                  "callback_data": "start_menu"}])
+    return {"inline_keyboard": rows}
+
+
+def rules_keyboard(mint, lang="fa"):
+    """Preset SL / TP / trailing choices for one position."""
+    def btn(label, kind, value):
+        return {"text": label, "callback_data": f"rule:{mint}:{kind}:{value}"}
+    return {"inline_keyboard": [
+        [btn("SL -5%", "sl", -5), btn("SL -8%", "sl", -8),
+         btn("SL -15%", "sl", -15)],
+        [btn("TP +25%", "tp", 25), btn("TP +50%", "tp", 50),
+         btn("TP +100%", "tp", 100)],
+        [btn(t(lang, "btn_trailing_off"), "trailing", 0),
+         btn("Trailing 5%", "trailing", 5),
+         btn("Trailing 10%", "trailing", 10)],
+        [{"text": t(lang, "btn_back_portfolio"), "callback_data": "portfolio"}],
+    ]}
+
+
+def limits_keyboard(order_list, lang="fa"):
+    rows = [[{"text": f"{t(lang, 'btn_cancel_order')} "
+                      f"{o.get('symbol') or '?'} ({o.get('id')})",
+              "callback_data": f"limit_cancel:{o.get('id')}"}]
+            for o in order_list or []]
+    rows.append([{"text": t(lang, "btn_back_portfolio"),
+                  "callback_data": "start_menu"}])
+    return {"inline_keyboard": rows}
+
+
+def palerts_keyboard(alert_list, lang="fa"):
+    rows = [[{"text": f"{t(lang, 'btn_delete_alert')} "
+                      f"{a.get('symbol') or '?'} ({a.get('id')})",
+              "callback_data": f"palert_del:{a.get('id')}"}]
+            for a in alert_list or []]
+    rows.append([{"text": t(lang, "btn_back_portfolio"),
+                  "callback_data": "start_menu"}])
     return {"inline_keyboard": rows}
 
 
@@ -148,10 +318,12 @@ def fmt_price(p):
 def start_text(lang="fa"):
     text = t(lang, "start")
     if PANEL_URL:
-        return text.replace("{panel_url}", PANEL_URL)
-    # No panel configured: drop the panel line entirely.
-    lines = [ln for ln in text.split("\n") if "{panel_url}" not in ln]
-    return "\n".join(lines)
+        text = text.replace("{panel_url}", PANEL_URL)
+    else:
+        # No panel configured: drop the panel line entirely.
+        text = "\n".join(ln for ln in text.split("\n")
+                         if "{panel_url}" not in ln)
+    return text + "\n\n" + t(lang, "start_new")
 
 
 def portfolio_text(cfg, pf, lang="fa"):
@@ -177,6 +349,7 @@ def portfolio_text(cfg, pf, lang="fa"):
             lines.append(
                 f"• {pos.get('symbol')} — {pos['size_usd']:.0f}$ @ {fmt_price(pos['entry_price'])} "
                 f"| SL {fmt_price(pos['stop_loss_price'])} | TP {fmt_price(pos['take_profit_price'])}{tag}")
+            lines.append("   " + rules_line(pos, cfg, lang))
     else:
         lines.append(t(lang, "no_open"))
     lines.append("")
@@ -199,7 +372,8 @@ def trades_text(pf, limit=5, lang="fa"):
 
 
 def manual_help_text(lang="fa"):
-    return t(lang, "manual_help")
+    return (t(lang, "manual_help") + "\n\n" + t(lang, "help_new")
+            + "\n" + t(lang, "disc_help") + "\n" + t(lang, "disc_limits"))
 
 
 def cmd_buy(cfg, state, user_id, parts, client=None, limiter=None, lang="fa"):
@@ -329,16 +503,27 @@ def filters_text(cfg, lang="fa"):
     return "\n".join(lines)
 
 
-def watch_text(cfg, lang="fa"):
-    wallets = cfg.get("smart_money_watchlist") or []
+def merged_watchlist(cfg, state=None):
+    """Config watchlist + admin-added state["smart_watchlist"], deduped."""
+    wallets = list((cfg or {}).get("smart_money_watchlist") or [])
+    wallets += list((state or {}).get("smart_watchlist") or [])
+    seen, out = set(), []
+    for wallet in wallets:
+        if wallet and wallet not in seen:
+            seen.add(wallet)
+            out.append(wallet)
+    return out
+
+
+def watch_text(cfg, lang="fa", state=None):
+    wallets = merged_watchlist(cfg, state)
     if not wallets:
-        return t(lang, "watch_empty")
+        return t(lang, "watch_empty") + "\n\n" + t(lang, "smart_hint")
     lines = [t(lang, "watch_title")]
     for wallet in wallets:
         lines.append(f"• {wallet}")
     lines.append("")
-    lines.append(t(lang, "watch_min",
-                   value=cfg.get("filters", {}).get("min_smart_wallets")))
+    lines.append(t(lang, "smart_hint"))
     return "\n".join(lines)
 
 
@@ -355,6 +540,18 @@ def alert_text(pos, candidate, lang="fa"):
     ]
     if candidate.get("dexscreener_url"):
         lines.append(f"🔗 {candidate['dexscreener_url']}")
+    # DexScreener enrichment (defensive .get — fields may be absent):
+    # profile socials/website (max 3) + paid-boost caution.
+    if candidate.get("has_profile"):
+        links = []
+        for link in (candidate.get("links") or [])[:3]:
+            if isinstance(link, dict) and link.get("url"):
+                label = link.get("type") or "link"
+                links.append(f"{label}: {link['url']}")
+        if links:
+            lines.append(t(lang, "alert_links", links=" · ".join(links)))
+    if candidate.get("boosted"):
+        lines.append(t(lang, "alert_boosted"))
     if candidate.get("radar_score") is not None:
         lines.append(t(lang, "radar_line", score=candidate["radar_score"],
                        band=band_label(candidate.get("radar_band"), lang)))
@@ -368,10 +565,572 @@ def alert_text(pos, candidate, lang="fa"):
     return "\n".join(lines)
 
 
+def send_alert(tg, chat_id, pos, candidate, lang="fa"):
+    """Send a new-coin alert; photo (icon/header) when available and
+    the text fits a caption, else plain text. Photo failure NEVER
+    breaks delivery: any non-ok photo result falls back to text."""
+    text = alert_text(pos, candidate, lang)
+    photo = candidate.get("header_url") or candidate.get("icon_url")
+    if photo and str(photo).startswith("https://") and len(text) <= 1024:
+        try:
+            result = tg.send_photo_url(chat_id, photo, text)
+        except Exception:
+            result = None
+        if result and result.get("ok"):
+            return result
+    return tg.send(chat_id, text)
+
+
 def closed_text(trade, lang="fa"):
     return t(lang, "closed_notice", symbol=trade["symbol"],
              reason=reason_label(trade.get("reason"), lang),
              pnl=trade["pnl_usd"], pct=trade["pnl_pct"])
+
+
+# ------------------------------------------- rules / orders / alerts ----
+
+BASE58_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
+
+
+def is_admin(cfg, user_id):
+    return reportmod.is_admin(cfg, user_id)
+
+
+def push_lang(cfg, state, user_id):
+    """Language for push notifications; the admin always Persian."""
+    if is_admin(cfg, user_id):
+        return "fa"
+    return get_user_language(state, user_id)
+
+
+def _find_position(pf, key):
+    key = (key or "").strip()
+    for pos in (pf or {}).get("positions", []) or []:
+        if pos.get("mint") == key or \
+                (pos.get("symbol") or "").lower() == key.lower():
+            return pos
+    return None
+
+
+def _pct_of(price, entry):
+    if not price or not entry:
+        return None
+    return (float(price) / float(entry) - 1.0) * 100.0
+
+
+def rules_line(pos, cfg=None, lang="fa"):
+    """Current sl/tp/trailing of a position as one localized line."""
+    entry = pos.get("entry_price")
+    sl = pos.get("sl_pct")
+    if sl is None:
+        sl = _pct_of(pos.get("stop_loss_price"), entry)
+    tp = pos.get("tp_pct")
+    if tp is None:
+        tp = _pct_of(pos.get("take_profit_price"), entry)
+    trailing = pos.get("trailing_pct")
+    return t(lang, "rules_line",
+             sl=f"{sl:+.1f}" if sl is not None else "?",
+             tp=f"{tp:+.1f}" if tp is not None else "?",
+             trailing=(f"{float(trailing):.1f}%"
+                       if trailing else t(lang, "trailing_off_word")))
+
+
+def _apply_rules(cfg, pf, mint, sl=None, tp=None, trailing=None):
+    """paper.set_position_rules, with a local fallback for old engines."""
+    if set_position_rules is not None:
+        return set_position_rules(cfg, pf, mint, sl_pct=sl, tp_pct=tp,
+                                  trailing_pct=trailing)
+    pos = _find_position(pf, mint)  # pragma: no cover - old engine only
+    if pos is None:
+        return None, "این کوین رو نداری (پوزیشن بازی برایش نیست)"
+    if sl is not None:
+        pos["sl_pct"] = sl
+    if tp is not None:
+        pos["tp_pct"] = tp
+    if trailing is not None:
+        pos["trailing_pct"] = trailing or None
+    entry = pos.get("entry_price") or 0
+    if entry and pos.get("sl_pct") is not None:
+        pos["stop_loss_price"] = entry * (1 + pos["sl_pct"] / 100.0)
+    if entry and pos.get("tp_pct") is not None:
+        pos["take_profit_price"] = entry * (1 + pos["tp_pct"] / 100.0)
+    return pos, None
+
+
+def cmd_rules(cfg, state, user_id, parts, lang="fa"):
+    """Handle /rules <mint|symbol> [sl%] [tp%] [trailing%].
+    '-' keeps a value unchanged; trailing 0 = off; a positive SL is
+    read as its negative ( /rules ABC 5 == -5 )."""
+    if len(parts) < 2:
+        return t(lang, "rules_usage")
+    pf = get_user_portfolio(state, user_id, cfg)
+    pos = _find_position(pf, parts[1])
+    if pos is None:
+        return t(lang, "not_owned")
+    values = []
+    for raw in parts[2:5]:
+        if raw == "-":
+            values.append(None)
+            continue
+        try:
+            values.append(float(raw.rstrip("%")))
+        except ValueError:
+            return t(lang, "rules_number")
+    if not values or all(v is None for v in values):
+        return t(lang, "rules_current", symbol=pos.get("symbol"),
+                 line=rules_line(pos, cfg, lang))
+    sl, tp, trailing = (values + [None, None, None])[:3]
+    if sl is not None and sl > 0:
+        sl = -sl
+    pos, err = _apply_rules(cfg, pf, pos["mint"], sl, tp, trailing)
+    if err:
+        return f"❌ {translate_error(err, lang)}"
+    return t(lang, "rules_set", symbol=pos.get("symbol"),
+             line=rules_line(pos, cfg, lang))
+
+
+def apply_rule_preset(cfg, state, user_id, mint, kind, value, lang="fa"):
+    """Glass-button preset: kind sl|tp|trailing, numeric value."""
+    pf = get_user_portfolio(state, user_id, cfg)
+    pos = _find_position(pf, mint)
+    if pos is None:
+        return t(lang, "not_owned")
+    kwargs = {"sl": None, "tp": None, "trailing": None}
+    if kind not in kwargs:
+        return t(lang, "rules_usage")
+    kwargs[kind] = float(value)
+    pos, err = _apply_rules(cfg, pf, mint, **kwargs)
+    if err:
+        return f"❌ {translate_error(err, lang)}"
+    return t(lang, "rules_set", symbol=pos.get("symbol"),
+             line=rules_line(pos, cfg, lang))
+
+
+def _usd_label(usd, lang="fa"):
+    if isinstance(usd, (int, float)):
+        return f"${float(usd):,.2f}"
+    return t(lang, "all_word")
+
+
+def cmd_limit(cfg, state, user_id, parts, client=None, lang="fa"):
+    """Handle /limit buy <mint> <usd> <trigger> [ttl_hours] and
+    /limit sell <mint|symbol> <usd|all> <trigger> [ttl_hours]."""
+    if orders is None:
+        return t(lang, "feature_unavailable")
+    if len(parts) < 5 or parts[1].lower() not in ("buy", "sell"):
+        return t(lang, "limit_usage")
+    side = parts[1].lower()
+    pf = get_user_portfolio(state, user_id, cfg)
+    if side == "buy":
+        mint = parts[2].strip()
+        quote, err = fetch_live_quote(cfg, mint, client)
+        if err:
+            return f"❌ {translate_error(err, lang)}"
+        symbol = quote.get("symbol") or "?"
+        try:
+            usd = float(parts[3])
+        except ValueError:
+            return t(lang, "limit_number")
+    else:
+        pos = _find_position(pf, parts[2])
+        if pos is None:
+            return t(lang, "not_owned")
+        mint, symbol = pos["mint"], pos.get("symbol") or "?"
+        if parts[3].lower() in ("all", "همه"):
+            usd = "all"
+        else:
+            try:
+                usd = float(parts[3])
+            except ValueError:
+                return t(lang, "limit_number")
+    try:
+        trigger = float(parts[4])
+        ttl = float(parts[5]) if len(parts) > 5 else None
+    except ValueError:
+        return t(lang, "limit_number")
+    order, err = orders.add_limit_order(cfg, pf, mint, symbol, side, usd,
+                                        trigger, ttl_hours=ttl)
+    if err:
+        return f"❌ {translate_error(err, lang)}"
+    return t(lang, "limit_set", side=t(lang, "side_" + side),
+             symbol=symbol, usd=_usd_label(order.get("usd"), lang),
+             trigger=fmt_price(order.get("trigger_price")))
+
+
+def _fmt_expiry(ms):
+    if not ms:
+        return "—"
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime(
+        "%Y-%m-%d %H:%M UTC")
+
+
+def limits_text(cfg, state, user_id, lang="fa"):
+    if orders is None:
+        return t(lang, "feature_unavailable"), []
+    pf = get_user_portfolio(state, user_id, cfg)
+    order_list = orders.list_limit_orders(pf)
+    if not order_list:
+        return t(lang, "limits_empty"), []
+    lines = [t(lang, "limits_title")]
+    for o in order_list:
+        lines.append(t(lang, "limit_line",
+                       side=t(lang, "side_" + str(o.get("side"))),
+                       symbol=o.get("symbol") or "?",
+                       usd=_usd_label(o.get("usd"), lang),
+                       trigger=fmt_price(o.get("trigger_price")),
+                       expires=_fmt_expiry(o.get("expires_at_ms"))))
+    return "\n".join(lines), order_list
+
+
+def cmd_palert(cfg, state, user_id, parts, client=None, lang="fa"):
+    """Handle /palert <mint> <target_price>; direction is automatic."""
+    if orders is None:
+        return t(lang, "feature_unavailable")
+    if len(parts) < 3:
+        return t(lang, "palert_usage")
+    try:
+        target = float(parts[2])
+    except ValueError:
+        return t(lang, "palert_number")
+    mint = parts[1].strip()
+    quote, err = fetch_live_quote(cfg, mint, client)
+    if err:
+        return f"❌ {translate_error(err, lang)}"
+    direction = "above" if target > quote["price_usd"] else "below"
+    pf = get_user_portfolio(state, user_id, cfg)
+    alert, err = orders.add_price_alert(cfg, pf, mint,
+                                        quote.get("symbol") or "?",
+                                        target, direction)
+    if err:
+        return f"❌ {translate_error(err, lang)}"
+    return t(lang, "palert_set", symbol=alert.get("symbol"),
+             direction=t(lang, "direction_" + direction),
+             target=fmt_price(target),
+             current=fmt_price(quote["price_usd"]))
+
+
+def palerts_text(cfg, state, user_id, lang="fa"):
+    if orders is None:
+        return t(lang, "feature_unavailable"), []
+    pf = get_user_portfolio(state, user_id, cfg)
+    alert_list = orders.list_price_alerts(pf)
+    if not alert_list:
+        return t(lang, "palerts_empty"), []
+    lines = [t(lang, "palerts_title")]
+    for a in alert_list:
+        lines.append(t(lang, "palert_line", symbol=a.get("symbol") or "?",
+                       direction=t(lang, "direction_"
+                                   + str(a.get("direction"))),
+                       target=fmt_price(a.get("target_price"))))
+    return "\n".join(lines), alert_list
+
+
+def toggle_setting(cfg, state, user_id, key, lang="fa"):
+    """Flip rug_auto_exit / daily_report; returns (new_value, text)."""
+    pf = get_user_portfolio(state, user_id, cfg)
+    new_value = not get_setting(pf, key)
+    err = set_setting(pf, key, new_value)
+    if err:
+        return get_setting(pf, key), f"❌ {translate_error(err, lang)}"
+    msg_key = {"rug_auto_exit": ("rug_on_msg", "rug_off_msg"),
+               "daily_report": ("daily_on_msg", "daily_off_msg")}[key]
+    return new_value, t(lang, msg_key[0] if new_value else msg_key[1])
+
+
+def event_text(event, lang="fa"):
+    """Localized notification for one orders.check_orders_and_alerts
+    event (limit_*, price_alert, rug_alert, rug_exit)."""
+    kind = event.get("kind")
+    symbol = event.get("symbol") or "?"
+    order = event.get("order") or {}
+    if kind == "limit_filled":
+        trade = event.get("trade") or {}
+        usd = order.get("usd")
+        if not isinstance(usd, (int, float)) and trade.get("size_usd"):
+            usd = trade["size_usd"]
+        return t(lang, "limit_filled",
+                 side=t(lang, "side_" + str(order.get("side", "buy"))),
+                 symbol=symbol, usd=_usd_label(usd, lang),
+                 price=fmt_price(event.get("price")))
+    if kind == "limit_failed":
+        return t(lang, "limit_failed", symbol=symbol,
+                 error=translate_error(event.get("error") or "", lang))
+    if kind == "limit_expired":
+        return t(lang, "limit_expired",
+                 side=t(lang, "side_" + str(order.get("side", "buy"))),
+                 symbol=symbol,
+                 trigger=fmt_price(order.get("trigger_price")))
+    if kind == "price_alert":
+        alert = event.get("alert") or {}
+        return t(lang, "price_alert_hit", symbol=symbol,
+                 direction=t(lang, "direction_"
+                             + str(alert.get("direction", "above"))),
+                 target=fmt_price(alert.get("target_price")),
+                 price=fmt_price(event.get("price")))
+    if kind == "rug_alert":
+        entry = float(event.get("entry_liquidity_usd") or 0)
+        liq = float(event.get("liquidity_usd") or 0)
+        drop = (1 - liq / entry) * 100 if entry else 0
+        return t(lang, "rug_alert", symbol=symbol, liquidity=liq,
+                 entry_liquidity=entry, drop=drop)
+    if kind == "rug_exit":
+        trade = event.get("trade") or {}
+        return t(lang, "rug_exit", symbol=symbol,
+                 liquidity=float(event.get("liquidity_usd") or 0),
+                 pnl=float(trade.get("pnl_usd") or 0),
+                 pct=float(trade.get("pnl_pct") or 0))
+    return t(lang, "event_unknown", kind=kind, symbol=symbol)
+
+
+def _fetch_prices(cfg, mints, client=None):
+    """Batched DexScreener prices+liquidities: (prices, liquidities).
+    One call per <=30 mints (DexScreener limit); no mints -> no call.
+    Fail-soft: a failed chunk just yields missing prices."""
+    prices, liquidities = {}, {}
+    mints = [m for m in dict.fromkeys(mints or []) if m]
+    if not mints:
+        return prices, liquidities
+    if client is None:
+        client = LiveClient(cfg)
+    for i in range(0, len(mints), 30):
+        chunk = mints[i:i + 30]
+        try:
+            pairs = client.token_pairs_multi(chunk) or []
+        except Exception:
+            continue
+        by_mint = {}
+        for pair in pairs:
+            base = (pair.get("baseToken") or {}).get("address")
+            if base in chunk:
+                by_mint.setdefault(base, []).append(pair)
+        for mint in chunk:
+            best = best_solana_pair(by_mint.get(mint) or [])
+            if best is None:
+                continue
+            try:
+                prices[mint] = float(best.get("priceUsd"))
+            except (TypeError, ValueError):
+                pass
+            liq = (best.get("liquidity") or {}).get("usd")
+            if liq is not None:
+                try:
+                    liquidities[mint] = float(liq)
+                except (TypeError, ValueError):
+                    pass
+    return prices, liquidities
+
+
+def process_orders_cycle(cfg, state, client=None):
+    """Batch-fetch prices+liquidity for orders.relevant_mints(state)
+    (skipped entirely when no mints are relevant), run the
+    orders/rug-guard check, return the events. Caller notifies users
+    and saves state when events exist."""
+    if orders is None:
+        return []
+    mints = orders.relevant_mints(state)
+    if not mints:
+        return []
+    prices, liquidities = _fetch_prices(cfg, mints, client)
+    return orders.check_orders_and_alerts(cfg, state, prices, liquidities)
+
+
+# ------------------------------------------------- report / pnl card ----
+
+def _open_mints(state):
+    mints = []
+    for pf in (state.get("users") or {}).values():
+        if isinstance(pf, dict):
+            mints += [p.get("mint") for p in pf.get("positions") or []]
+    league = (state.get("league") or {}).get("portfolios") or {}
+    for pf in league.values():
+        if isinstance(pf, dict):
+            mints += [p.get("mint") for p in pf.get("positions") or []]
+    return mints
+
+
+def cmd_report(cfg, state, user_id, sender_id=None, lang="fa",
+               client=None, fetch_prices=True):
+    admin = is_admin(cfg, sender_id if sender_id is not None else user_id)
+    if admin:
+        lang = "fa"  # the admin always gets Persian
+    prices = {}
+    if fetch_prices:
+        prices, _liq = _fetch_prices(cfg, _open_mints(state), client)
+    return reportmod.build_daily_report(cfg, state, user_id, prices=prices,
+                                        lang=lang, admin=admin)
+
+
+def pnlcard_payload(cfg, state, user_id, lang="fa"):
+    """(png_bytes, caption) or (None, friendly_message)."""
+    pf = get_user_portfolio(state, user_id, cfg)
+    trades = pf.get("trades", []) or []
+    if trades:
+        trade = trades[-1]
+        caption = t(lang, "pnlcard_caption", symbol=trade.get("symbol"),
+                    pnl=float(trade.get("pnl_usd") or 0),
+                    pct=float(trade.get("pnl_pct") or 0))
+        return pnl_card.render_pnl_card(trade), caption
+    if pf.get("positions"):
+        stats = PaperEngine(cfg, pf).stats()
+        caption = t(lang, "pnlcard_portfolio_caption",
+                    equity=stats["equity_usd"], ret=stats["total_return_pct"])
+        return pnl_card.render_portfolio_card(stats), caption
+    return None, t(lang, "pnlcard_none")
+
+
+def maybe_send_scheduled(cfg, state, tg, now=None):
+    """Daily (~21:00 Tehran) + Friday weekly (~20:00) sends.
+
+    Guards live in state (last_daily_report_date /
+    last_weekly_league_date) and are set BEFORE sending, so a restart
+    can never spam duplicates. Returns list of (chat_id, kind) sent.
+    Daily: admin always (fa, league+Itachi version) + users whose
+    daily_report setting is on. Weekly: admin only."""
+    sent = []
+    now_tehran = reportmod.tehran_now(now)
+    prices = None  # fetched lazily once, only if a send is due
+
+    def live_prices():
+        nonlocal prices
+        if prices is None:
+            prices, _liq = _fetch_prices(cfg, _open_mints(state))
+        return prices
+
+    if reportmod.should_send_daily(state, now_tehran):
+        state["last_daily_report_date"] = now_tehran.strftime("%Y-%m-%d")
+        admin_id = str(cfg.get("admin_user_id") or ADMIN_USER_ID)
+        tg.send(int(admin_id), reportmod.build_daily_report(
+            cfg, state, admin_id, prices=live_prices(), lang="fa",
+            admin=True, now=now))
+        sent.append((int(admin_id), "daily"))
+        for uid, pf in list((state.get("users") or {}).items()):
+            if str(uid) == admin_id or not isinstance(pf, dict):
+                continue
+            if get_setting(pf, "daily_report"):
+                tg.send(int(uid), reportmod.build_daily_report(
+                    cfg, state, uid, prices=live_prices(),
+                    lang=push_lang(cfg, state, uid), now=now))
+                sent.append((int(uid), "daily"))
+        save_state(state)
+    if reportmod.should_send_weekly(state, now_tehran):
+        state["last_weekly_league_date"] = now_tehran.strftime("%Y-%m-%d")
+        admin_id = str(cfg.get("admin_user_id") or ADMIN_USER_ID)
+        tg.send(int(admin_id), reportmod.build_weekly_league(
+            cfg, state, lang="fa", prices=live_prices(), now=now))
+        sent.append((int(admin_id), "weekly"))
+        save_state(state)
+    return sent
+
+
+# ------------------------------------------------------- smart money ----
+
+def _smart_admin_guard(cfg, sender_id, lang):
+    return None if is_admin(cfg, sender_id) else t(lang, "smart_admin_only")
+
+
+def cmd_smartadd(cfg, state, sender_id, parts, lang="fa"):
+    guard = _smart_admin_guard(cfg, sender_id, lang)
+    if guard:
+        return guard
+    if len(parts) < 2:
+        return t(lang, "smart_add_usage")
+    address = parts[1].strip()
+    if not BASE58_RE.match(address):
+        return t(lang, "smart_invalid")
+    if address in merged_watchlist(cfg, state):
+        return t(lang, "smart_exists")
+    state.setdefault("smart_watchlist", []).append(address)
+    return t(lang, "smart_added", address=address,
+             count=len(merged_watchlist(cfg, state)))
+
+
+def cmd_smartdel(cfg, state, sender_id, parts, lang="fa"):
+    guard = _smart_admin_guard(cfg, sender_id, lang)
+    if guard:
+        return guard
+    if len(parts) < 2:
+        return t(lang, "smart_del_usage")
+    address = parts[1].strip()
+    if not BASE58_RE.match(address):
+        return t(lang, "smart_invalid")
+    watchlist = state.get("smart_watchlist") or []
+    if address not in watchlist:
+        return t(lang, "smart_not_found")
+    state["smart_watchlist"] = [w for w in watchlist if w != address]
+    return t(lang, "smart_removed", address=address,
+             count=len(merged_watchlist(cfg, state)))
+
+
+def cmd_smartlist(cfg, state, sender_id, lang="fa"):
+    guard = _smart_admin_guard(cfg, sender_id, lang)
+    if guard:
+        return guard
+    wallets = merged_watchlist(cfg, state)
+    if not wallets:
+        return t(lang, "smart_list_empty") + "\n\n" + t(lang, "disc_help")
+    lines = [t(lang, "smart_list_title", count=len(wallets))]
+    lines += [f"• {w}" for w in wallets]
+    lines.append("")
+    lines.append(t(lang, "smart_hint"))
+    lines.append(t(lang, "disc_help"))
+    return "\n".join(lines)
+
+
+def cmd_smartdiscover(cfg, state, sender_id, lang="fa",
+                      dex_client=None, gt_client=None):
+    """Admin: run wallet discovery now (force; backoff still respected)."""
+    guard = _smart_admin_guard(cfg, sender_id, lang)
+    if guard:
+        return guard
+    summary = run_discovery(cfg, state, dex_client=dex_client,
+                            gt_client=gt_client, force=True)
+    if summary.get("skipped_reason") and not summary.get("ran"):
+        return t(lang, "disc_skipped",
+                 reason=summary["skipped_reason"]) + "\n\n" \
+            + t(lang, "disc_limits")
+    return t(lang, "disc_done", pools=summary["pools_checked"],
+             new=summary["candidates_new"], pending=summary["pending"],
+             auto=summary["auto_approved"]) + "\n\n" \
+        + t(lang, "disc_limits")
+
+
+def smartcandidates_text(cfg, state, sender_id, lang="fa", limit=10):
+    """(text, pending_list) for admin review."""
+    guard = _smart_admin_guard(cfg, sender_id, lang)
+    if guard:
+        return guard, []
+    pending = pending_candidates(state)[:limit]
+    if not pending:
+        return t(lang, "disc_candidates_empty"), []
+    lines = [t(lang, "disc_candidates_title",
+               count=len(pending_candidates(state)))]
+    for cand in pending:
+        evidence = " · ".join(
+            t(lang, "disc_evidence", symbol=e.get("symbol") or "?",
+              volume=float(e.get("volume_usd") or 0))
+            for e in cand.get("evidence") or [])
+        lines.append(t(lang, "disc_candidate_line",
+                       score=int(cand.get("score") or 0),
+                       address=cand.get("address"), evidence=evidence))
+    lines.append("")
+    lines.append(t(lang, "disc_limits"))
+    return "\n".join(lines), pending
+
+
+def smartcandidates_keyboard(pending, lang="fa"):
+    rows = []
+    for cand in pending or []:
+        short = (cand.get("address") or "")[:6]
+        rows.append([
+            {"text": f"{t(lang, 'disc_approve_btn')} {short}… "
+                     f"({int(cand.get('score') or 0)})",
+             "callback_data": f"disc_ok:{cand.get('address')}"},
+            {"text": f"{t(lang, 'disc_reject_btn')} {short}…",
+             "callback_data": f"disc_no:{cand.get('address')}"},
+        ])
+    rows.append([{"text": t(lang, "btn_back_portfolio"),
+                  "callback_data": "start_menu"}])
+    return {"inline_keyboard": rows}
 
 
 # ------------------------------------------------------------------- bot ----
@@ -508,7 +1267,7 @@ def main():
                 _register_chat(state, chat_id)
                 lang = get_user_language(state, user_id,
                                          sender.get("language_code"))
-                kb = main_keyboard(state.get("alerts_on", True), lang)
+                kb = kb_for(cfg, state, chat_id, lang)
                 if data == "language":
                     tg.send(chat_id, t(lang, "language_prompt"),
                             language_keyboard())
@@ -517,10 +1276,102 @@ def main():
                                              data.split(":", 1)[1])
                     save_state(state)
                     tg.send(chat_id, t(lang, "language_set"),
-                            main_keyboard(state.get("alerts_on", True), lang))
+                            kb_for(cfg, state, chat_id, lang))
+                elif data == "start_menu":
+                    tg.send(chat_id, start_text(lang), kb)
                 elif data == "portfolio":
                     pf = get_user_portfolio(state, chat_id, cfg)
-                    tg.send(chat_id, portfolio_text(cfg, pf, lang), kb)
+                    tg.send(chat_id, portfolio_text(cfg, pf, lang),
+                            portfolio_keyboard(pf, lang)
+                            if pf.get("positions") else kb)
+                elif data.startswith("rules:"):
+                    mint = data.split(":", 1)[1]
+                    pf = get_user_portfolio(state, chat_id, cfg)
+                    pos = _find_position(pf, mint)
+                    if pos is None:
+                        tg.send(chat_id, t(lang, "not_owned"), kb)
+                    else:
+                        tg.send(chat_id, t(
+                            lang, "rules_choose", symbol=pos.get("symbol"),
+                            line=rules_line(pos, cfg, lang)),
+                            rules_keyboard(mint, lang))
+                elif data.startswith("rule:"):
+                    _p, mint, kind, value = data.split(":")
+                    tg.send(chat_id, apply_rule_preset(
+                        cfg, state, chat_id, mint, kind, value, lang),
+                        rules_keyboard(mint, lang))
+                    save_state(state)
+                elif data == "limits":
+                    text, order_list = limits_text(cfg, state, chat_id, lang)
+                    tg.send(chat_id, text,
+                            limits_keyboard(order_list, lang)
+                            if order_list else kb)
+                elif data.startswith("limit_cancel:"):
+                    pf = get_user_portfolio(state, chat_id, cfg)
+                    ok = orders is not None and orders.cancel_limit_order(
+                        pf, data.split(":", 1)[1])
+                    save_state(state)
+                    text, order_list = limits_text(cfg, state, chat_id, lang)
+                    tg.send(chat_id, t(lang, "limit_cancelled" if ok
+                                       else "limit_cancel_fail")
+                            + "\n\n" + text,
+                            limits_keyboard(order_list, lang)
+                            if order_list else kb)
+                elif data == "palerts":
+                    text, alert_list = palerts_text(cfg, state, chat_id, lang)
+                    tg.send(chat_id, text,
+                            palerts_keyboard(alert_list, lang)
+                            if alert_list else kb)
+                elif data.startswith("palert_del:"):
+                    pf = get_user_portfolio(state, chat_id, cfg)
+                    ok = orders is not None and orders.delete_price_alert(
+                        pf, data.split(":", 1)[1])
+                    save_state(state)
+                    text, alert_list = palerts_text(cfg, state, chat_id, lang)
+                    tg.send(chat_id, t(lang, "palert_deleted" if ok
+                                       else "palert_delete_fail")
+                            + "\n\n" + text,
+                            palerts_keyboard(alert_list, lang)
+                            if alert_list else kb)
+                elif data == "report":
+                    tg.send(chat_id, cmd_report(cfg, state, chat_id,
+                                                user_id, lang), kb)
+                elif data == "pnlcard":
+                    png, caption = pnlcard_payload(cfg, state, chat_id, lang)
+                    if png is None:
+                        tg.send(chat_id, caption, kb)
+                    else:
+                        tg.send_photo(chat_id, png, caption, kb)
+                elif data.startswith(("disc_ok:", "disc_no:")):
+                    if not is_admin(cfg, user_id):
+                        tg.send(chat_id, t(lang, "smart_admin_only"), kb)
+                    else:
+                        address = data.split(":", 1)[1]
+                        if data.startswith("disc_ok:"):
+                            ok, count = approve_candidate(cfg, state,
+                                                          address)
+                            text = t(lang, "disc_approved",
+                                     address=address,
+                                     count=len(merged_watchlist(cfg, state))) \
+                                if ok else t(lang, "disc_not_found")
+                        else:
+                            ok = reject_candidate(state, address)
+                            text = t(lang, "disc_rejected",
+                                     address=address) if ok \
+                                else t(lang, "disc_not_found")
+                        save_state(state)
+                        rest, pending = smartcandidates_text(
+                            cfg, state, user_id, lang=lang)
+                        tg.send(chat_id, text + "\n\n" + rest,
+                                smartcandidates_keyboard(pending, lang)
+                                if pending else kb)
+                elif data in ("rug_toggle", "daily_toggle"):
+                    key = ("rug_auto_exit" if data == "rug_toggle"
+                           else "daily_report")
+                    _value, text = toggle_setting(cfg, state, chat_id,
+                                                  key, lang)
+                    save_state(state)
+                    tg.send(chat_id, text, kb_for(cfg, state, chat_id, lang))
                 elif data == "trades":
                     pf = get_user_portfolio(state, chat_id, cfg)
                     tg.send(chat_id, trades_text(pf, lang=lang), kb)
@@ -529,7 +1380,7 @@ def main():
                 elif data == "filters":
                     tg.send(chat_id, filters_text(cfg, lang), kb)
                 elif data == "watch":
-                    tg.send(chat_id, watch_text(cfg, lang), kb)
+                    tg.send(chat_id, watch_text(cfg, lang, state), kb)
                 elif data == "league":
                     entries = League(cfg).leaderboard(state)
                     tg.send(chat_id, format_leaderboard(entries, lang), kb)
@@ -539,7 +1390,7 @@ def main():
                     tg.send(chat_id,
                             t(lang, "alerts_enabled" if state["alerts_on"]
                               else "alerts_disabled"),
-                            main_keyboard(state["alerts_on"], lang))
+                            kb_for(cfg, state, chat_id, lang))
                 continue
             if not msg:
                 continue
@@ -555,7 +1406,7 @@ def main():
             parts = text.split()
             cmd = parts[0].split("@")[0]
             arg = parts[1].lower() if len(parts) > 1 else ""
-            kb = main_keyboard(state.get("alerts_on", True), lang)
+            kb = kb_for(cfg, state, chat_id, lang)
             if cmd in ("/start", "/help"):
                 tg.send(chat_id, start_text(lang), kb)
             elif cmd == "/language":
@@ -563,7 +1414,59 @@ def main():
                         language_keyboard())
             elif cmd == "/portfolio":
                 pf = get_user_portfolio(state, chat_id, cfg)
-                tg.send(chat_id, portfolio_text(cfg, pf, lang), kb)
+                tg.send(chat_id, portfolio_text(cfg, pf, lang),
+                        portfolio_keyboard(pf, lang)
+                        if pf.get("positions") else kb)
+            elif cmd == "/rules":
+                tg.send(chat_id, cmd_rules(cfg, state, chat_id, parts,
+                                           lang=lang), kb)
+                save_state(state)
+            elif cmd == "/limit":
+                tg.send(chat_id, cmd_limit(cfg, state, chat_id, parts,
+                                           lang=lang), kb)
+                save_state(state)
+            elif cmd == "/limits":
+                text, order_list = limits_text(cfg, state, chat_id, lang)
+                tg.send(chat_id, text, limits_keyboard(order_list, lang)
+                        if order_list else kb)
+            elif cmd == "/palert":
+                tg.send(chat_id, cmd_palert(cfg, state, chat_id, parts,
+                                            lang=lang), kb)
+                save_state(state)
+            elif cmd == "/palerts":
+                text, alert_list = palerts_text(cfg, state, chat_id, lang)
+                tg.send(chat_id, text, palerts_keyboard(alert_list, lang)
+                        if alert_list else kb)
+            elif cmd == "/report":
+                tg.send(chat_id, cmd_report(cfg, state, chat_id, user_id,
+                                            lang), kb)
+            elif cmd == "/pnlcard":
+                png, caption = pnlcard_payload(cfg, state, chat_id, lang)
+                if png is None:
+                    tg.send(chat_id, caption, kb)
+                else:
+                    tg.send_photo(chat_id, png, caption, kb)
+            elif cmd == "/smartadd":
+                tg.send(chat_id, cmd_smartadd(cfg, state, user_id, parts,
+                                              lang=lang), kb)
+                save_state(state)
+            elif cmd == "/smartdel":
+                tg.send(chat_id, cmd_smartdel(cfg, state, user_id, parts,
+                                              lang=lang), kb)
+                save_state(state)
+            elif cmd == "/smartlist":
+                tg.send(chat_id, cmd_smartlist(cfg, state, user_id,
+                                               lang=lang), kb)
+            elif cmd == "/smartdiscover":
+                tg.send(chat_id, cmd_smartdiscover(cfg, state, user_id,
+                                                   lang=lang), kb)
+                save_state(state)
+            elif cmd == "/smartcandidates":
+                text, pending = smartcandidates_text(cfg, state, user_id,
+                                                     lang=lang)
+                tg.send(chat_id, text,
+                        smartcandidates_keyboard(pending, lang)
+                        if pending else kb)
             elif cmd in ("/trades", "/mytrades"):
                 pf = get_user_portfolio(state, chat_id, cfg)
                 tg.send(chat_id, trades_text(pf, lang=lang), kb)
@@ -579,7 +1482,7 @@ def main():
             elif cmd == "/filters":
                 tg.send(chat_id, filters_text(cfg, lang), kb)
             elif cmd == "/watch":
-                tg.send(chat_id, watch_text(cfg, lang), kb)
+                tg.send(chat_id, watch_text(cfg, lang, state), kb)
             elif cmd == "/radar":
                 mint = parts[1] if len(parts) > 1 else ""
                 if not mint:
@@ -604,12 +1507,12 @@ def main():
                     state["alerts_on"] = True
                     save_state(state)
                     tg.send(chat_id, t(lang, "alerts_enabled"),
-                            main_keyboard(True, lang))
+                            kb_for(cfg, state, chat_id, lang))
                 elif arg in ("off", "خاموش"):
                     state["alerts_on"] = False
                     save_state(state)
                     tg.send(chat_id, t(lang, "alerts_disabled"),
-                            main_keyboard(False, lang))
+                            kb_for(cfg, state, chat_id, lang))
                 else:
                     tg.send(chat_id, t(
                         lang, "alerts_status",
@@ -635,12 +1538,14 @@ def main():
                         continue
                     # send to every chat that ever talked to the bot
                     for chat_id in state.get("chats", []):
-                        tg.send(chat_id, alert_text(
-                            pos, cand, get_user_language(state, chat_id)))
+                        send_alert(tg, chat_id, pos, cand,
+                                   push_lang(cfg, state, chat_id))
+            # closed trades incl. trailing_stop / rug_guard reasons:
+            # closed_text localizes the reason via i18n reason labels.
             for trade in report.get("closed", []):
                 for chat_id in state.get("chats", []):
                     tg.send(chat_id, closed_text(
-                        trade, get_user_language(state, chat_id)))
+                        trade, push_lang(cfg, state, chat_id)))
             # manual positions of OTHER users: same SL/TP/max-hold rules,
             # closed here (the admin's own are handled by run_cycle above).
             try:
@@ -649,29 +1554,84 @@ def main():
                     for trade in closed:
                         try:
                             tg.send(int(uid), closed_text(
-                                trade, get_user_language(state, uid)))
+                                trade, push_lang(cfg, state, uid)))
                         except Exception:
                             pass
                 if closed_by_user:
                     save_state(state)
             except Exception as exc:
                 print(f"user portfolios update error: {exc}")
-            # smart-money copy-trade alerts (only when a watchlist exists;
-            # with an empty watchlist the watcher makes zero RPC calls)
+            # limit orders / price alerts / rug guard: one batched
+            # price+liquidity fetch for every relevant mint, then the
+            # orders engine decides fills/alerts/exits per user.
+            try:
+                events = process_orders_cycle(cfg, state)
+                for event in events:
+                    try:
+                        tg.send(int(event["user_id"]), event_text(
+                            event, push_lang(cfg, state,
+                                             event["user_id"])))
+                    except Exception:
+                        pass
+                if events:
+                    save_state(state)
+            except Exception as exc:
+                print(f"orders cycle error: {exc}")
+            # smart-money copy-trade alerts (only when a watchlist
+            # exists — config + admin /smartadd list; with an empty
+            # watchlist the watcher makes zero RPC calls). Individual
+            # buys go to alert subscribers; a >=3-wallet cluster on
+            # the same token always alerts the admin too.
             try:
                 sm_client = LiveClient(cfg)
-                watcher = SmartMoneyWatcher(cfg, sm_client, state)
-                if watcher.active and state.get("alerts_on", True):
+                watcher = SmartMoneyWatcher(
+                    cfg, sm_client, state,
+                    watchlist=merged_watchlist(cfg, state))
+                if watcher.active:
                     sm = watcher.poll_once()
                     for err in sm.get("errors", []):
                         print(f"smart-money: {err}")
                     for buy in sm.get("buys", []):
                         enrich_buy(sm_client, buy)
-                        for chat_id in state.get("chats", []):
-                            tg.send(chat_id, format_buy_alert(
-                                buy, get_user_language(state, chat_id)))
+                        if state.get("alerts_on", True):
+                            for chat_id in state.get("chats", []):
+                                tg.send(chat_id, format_buy_alert(
+                                    buy, push_lang(cfg, state, chat_id)))
+                    threshold = int(cfg.get("smart_money", {}).get(
+                        "cluster_min_wallets", CLUSTER_MIN_WALLETS))
+                    admin_id = int(cfg.get("admin_user_id") or ADMIN_USER_ID)
+                    for cluster in find_clusters(sm.get("buys", []),
+                                                 threshold):
+                        recipients = {admin_id}
+                        if state.get("alerts_on", True):
+                            recipients.update(
+                                int(c) for c in state.get("chats", []))
+                        for chat_id in recipients:
+                            tg.send(chat_id, format_cluster_alert(
+                                cluster, push_lang(cfg, state, chat_id)))
+                    if sm.get("buys"):
+                        save_state(state)
             except Exception as exc:
                 print(f"smart-money poll error: {exc}")
+            # smart-money wallet discovery (~every 30 min, guarded
+            # inside run_discovery; <=5 pools, cached, 429 backoff).
+            # New pending candidates notify the admin (fa) for review.
+            try:
+                summary = run_discovery(cfg, state)
+                if summary.get("candidates_new"):
+                    admin_id = int(cfg.get("admin_user_id") or ADMIN_USER_ID)
+                    tg.send(admin_id, t(
+                        "fa", "disc_new_notify",
+                        count=summary["candidates_new"]))
+                if summary.get("ran"):
+                    save_state(state)
+            except Exception as exc:
+                print(f"smart discovery error: {exc}")
+        # scheduled daily report / Friday league card (guarded in state)
+        try:
+            maybe_send_scheduled(cfg, state, tg)
+        except Exception as exc:
+            print(f"scheduled report error: {exc}")
         save_state(state)
 
 
