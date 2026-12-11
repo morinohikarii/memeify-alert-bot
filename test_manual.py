@@ -25,7 +25,7 @@ import panel as panelmod
 import paper as papermod
 import storage
 
-ADMIN = storage.ADMIN_USER_ID  # from config.json "admin_user_id"
+ADMIN = storage.ADMIN_USER_ID 
 USER2 = "123456789"
 MINT_A = "HV26ekt6XSrRbz7D1uExmNV21qhCRRRbN8JJ6SkPpump"
 MINT_B = "3mMr65oMH7rX3JC5igKtbfEcsV3W4J86ejB9FStLpump"
@@ -88,7 +88,7 @@ def make_init_data(token, user_id, tamper=False):
 
 
 class TestUserPortfolios(unittest.TestCase):
-    def test_admin_is_the_global_portfolio_before_migration(self):
+    def test_mori_is_the_global_portfolio_before_migration(self):
         state = fresh_state()
         state["trades"] = [{"symbol": "X", "pnl_usd": 5.0}]
         state["balance_usd"] = 118.09
@@ -133,7 +133,7 @@ class TestUserPortfolios(unittest.TestCase):
         pf1["positions"].append({"mint": MINT_A})
         self.assertEqual(pf2["balance_usd"], 110.0)
         self.assertEqual(pf2["positions"], [])
-        # Admin untouched by other users
+        # admin untouched by other users
         self.assertEqual(storage.get_user_portfolio(state, ADMIN, cfg)["balance_usd"], 110.0)
 
 
@@ -229,16 +229,16 @@ class TestManualBuySell(unittest.TestCase):
     def test_update_user_portfolios_closes_other_users_only(self):
         cfg = self.cfg
         state = fresh_state()
-        # the admin has a manual position too — run_cycle owns it, not this pass.
-        admin_pf = storage.get_user_portfolio(state, ADMIN, cfg)
-        papermod.manual_buy(cfg, admin_pf, quote(price=0.001), 10.0)
+        # Admin has a manual position too — run_cycle owns it, not this pass.
+        mori_pf = storage.get_user_portfolio(state, ADMIN, cfg)
+        papermod.manual_buy(cfg, mori_pf, quote(price=0.001), 10.0)
         pf2 = storage.get_user_portfolio(state, USER2, cfg)
         papermod.manual_buy(cfg, pf2, quote(mint=MINT_B, price=0.001), 10.0)
         client = FakeClient({MINT_A: 0.0009, MINT_B: 0.0009})  # both -10%
         out = papermod.update_user_portfolios(cfg, state, client)
         self.assertIn(USER2, out)  # other user closed
-        self.assertNotIn(ADMIN, out)  # Admin untouched by this pass
-        self.assertEqual(len(admin_pf["positions"]), 1)
+        self.assertNotIn(ADMIN, out)  # admin untouched by this pass
+        self.assertEqual(len(mori_pf["positions"]), 1)
         self.assertEqual(len(pf2["positions"]), 0)
 
 
@@ -380,7 +380,7 @@ class TestBotCommands(unittest.TestCase):
         msg = botmod.cmd_topup(self.cfg, self.state, USER2, ["/topup"])
         self.assertIn("✅", msg)  # default 100
 
-    def test_admin_portfolio_text_uses_main_portfolio(self):
+    def test_mori_portfolio_text_uses_main_portfolio(self):
         pf = storage.get_user_portfolio(self.state, ADMIN, self.cfg)
         pf["balance_usd"] = 118.09
         text = botmod.portfolio_text(self.cfg, pf)
@@ -398,6 +398,25 @@ class TestPanelHelpers(unittest.TestCase):
         self.assertEqual(len(view["positions"]), 1)
         self.assertAlmostEqual(view["positions"][0]["pnl_usd"], 5.0)
         self.assertEqual(view["trades"], [])
+
+    def test_portfolio_view_decorates_icon_from_enrichment(self):
+        cfg = fresh_config()
+        state = fresh_state()
+        pf = storage.get_user_portfolio(state, USER2, cfg)
+        papermod.manual_buy(cfg, pf, quote(price=0.001), 10.0)
+        papermod.manual_sell(cfg, pf, MINT_A, None, 0.0012)
+        papermod.manual_buy(cfg, pf, quote(price=0.001), 10.0)
+        enrich = {MINT_A: {"icon_url": "https://cdn.example.com/i.png",
+                           "boosted": True}}
+        view = panelmod.portfolio_view(cfg, pf, {MINT_A: 0.0015}, enrich)
+        self.assertEqual(view["positions"][0]["icon_url"],
+                         "https://cdn.example.com/i.png")
+        self.assertTrue(view["positions"][0]["boosted"])
+        self.assertEqual(view["trades"][0]["mint"], MINT_A)
+        self.assertEqual(view["trades"][0]["icon_url"],
+                         "https://cdn.example.com/i.png")
+        # stored state records are not mutated by decoration
+        self.assertNotIn("icon_url", pf["trades"][0])
 
     def test_topup_info(self):
         cfg = fresh_config()
