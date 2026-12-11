@@ -18,9 +18,31 @@ is listed, so a low score always explains itself.
 
 One honest adjustment: on pump.fun the bonding curve itself holds most
 of the supply at launch, so the largest holder is usually the curve /
-pool account, not a person. Holders whose token account appears as a
-market's liquidityA/liquidityB are the pool, and are excluded from the
-concentration check. The exclusion is shown in the reasons.
+pool account, not a person. Holders identified as a market's pool /
+curve account are excluded from the concentration check, and the
+exclusion is shown in the detail. Pool identification, the pump.fun
+market types and bonding-curve detection are shared with scanner.py
+(imported below) so the radar and the filters agree: ``pump_fun``
+(pre-migration curve) is a safe LP market, missing USD liquidity only
+earns partial credit on a confirmed bonding curve, and an explicit
+RugCheck ``rugged`` flag zeroes the LP component. One deliberate
+difference: the radar excludes AMM pool accounts too, while the
+scanner's concentration cap still counts post-migration pool share.
+
+DexScreener profile/boost adjustment (2026-12-12): the base rubric
+below is unchanged (7 components, 100 points, bands 80/50) so existing
+callers that pass no enrichment get identical scores. When the caller
+knows the mint's DexScreener presence, two adjustment components are
+appended:
+  * has_profile -> "dex_profile" +3. Someone bothered to create a
+    profile (icon/links/description): a mild legitimacy signal, worth
+    a nudge, never a pass on its own.
+  * boosted -> "dex_boost" -3 plus a Persian caution reason. A boost
+    is PAID promotion; it earns no positive points and a small penalty
+    (the -3 end of the considered 0..-3 range) because paid hype is
+    exactly how rugs get marketed. Profile + boost nets to 0.
+The final score is clamped to 0-100, so at the cap the component
+points can sum above the score (documented, deliberate).
 """
 
 import sys
@@ -28,6 +50,9 @@ import time
 
 from i18n import (band_label, component_label, t, translate_detail,
                   translate_error, translate_reason)
+from scanner import PUMP_MARKET_TYPES, default_enrichment
+from scanner import fetch_enrichment_index, is_bonding_curve, is_pool_holder
+from scanner import pool_accounts as _shared_pool_accounts
 
 # ---------------------------------------------------------------- scoring ----
 
@@ -43,6 +68,13 @@ COMPONENTS = [
 ]
 MAX_SCORE = sum(max_pts for _, max_pts in COMPONENTS)
 
+# DexScreener-presence adjustments (see module docstring). Not part of
+# COMPONENTS: they only appear when the caller supplies the signal, so
+# the base rubric and MAX_SCORE stay exactly as before.
+PROFILE_BONUS = 3
+BOOST_PENALTY = 3  # subtracted; boosted never increases the score
+BOOST_REASON_FA = "⚠️ بوست پولی دارد — تبلیغ ≠ کیفیت"
+
 
 def band_for(score):
     """(band key, Persian label, emoji) for a score."""
@@ -54,35 +86,31 @@ def band_for(score):
 
 
 def _pool_accounts(rug):
-    """Identifiers of pool / bonding-curve accounts.
+    """Identifiers of pool / bonding-curve accounts (all markets).
 
-    A market's liquidityA/liquidityB are the pool's token accounts
-    (or their owner). Live evidence 2026-12-10, two pump.fun tokens:
-    the largest holder's token-account ADDRESS matched liquidityA in
-    one case, and its OWNER matched liquidityB in the other. Both
-    forms are treated as the pool.
+    Delegates to scanner.pool_accounts — market pubkey, liquidityA/B,
+    their account owners, plus knownAccounts RugCheck labels "AMM" —
+    so radar and filters identify the pool identically.
     """
-    pool = set()
-    for market in (rug or {}).get("markets") or []:
-        for key in ("liquidityA", "liquidityB"):
-            addr = market.get(key)
-            if addr:
-                pool.add(addr)
-    return pool
+    return _shared_pool_accounts(rug, types=None, include_known=True)
 
 
 def _is_pool_holder(holder, pool):
     """True when a top-holder entry is the pool / bonding curve."""
-    return holder.get("address") in pool or holder.get("owner") in pool
+    return is_pool_holder(holder, pool)
 
 
-def score_token(pair, rug, now_ms=None):
+def score_token(pair, rug, now_ms=None, has_profile=False, boosted=False,
+                boost_total=None):
     """Score one token from already-fetched DexScreener pair + RugCheck.
 
     pair: best Solana pair dict (or None). rug: RugCheck report (or None).
-    Returns {"score", "band", "band_fa", "emoji", "reasons", "components"}.
-    Never raises on missing data — unknown components score 0 and the
-    reason says so.
+    has_profile/boosted/boost_total: DexScreener-presence signals from
+      scanner enrichment (defaults = unknown/none, base score unchanged).
+    Returns {"score", "band", "band_fa", "emoji", "reasons", "components",
+    "profile_bonus", "boost_penalty", "has_profile", "boosted",
+    "boost_total"}. Never raises on missing data — unknown components
+    score 0 and the reason says so.
     """
     now_ms = now_ms if now_ms is not None else int(time.time() * 1000)
     components = []
@@ -111,12 +139,17 @@ def score_token(pair, rug, now_ms=None):
         reasons.append("⚠️ freeze authority هنوز فعال است — حساب‌ها می‌توانند فریز شوند")
 
     # --- 3. LP safety (20) ----------------------------------------------
+    # "pump_fun" (bonding curve) and "pump_fun_amm" both have no
+    # removable LP. An explicit RugCheck "rugged" flag zeroes this
+    # component no matter what the markets/lockers say.
     if rug is None:
         add("lp_safe", 20, 0, "no RugCheck data")
+    elif rug.get("rugged"):
+        add("lp_safe", 20, 0, "RugCheck flags this token as rugged")
     else:
         lockers = rug.get("lockers") or {}
         markets = rug.get("markets") or []
-        amm = any(m.get("marketType") in ("pump_fun_amm", "pump_fun") for m in markets)
+        amm = any(m.get("marketType") in PUMP_MARKET_TYPES for m in markets)
         if lockers:
             add("lp_safe", 20, 20, f"LP locked in {len(lockers)} locker(s)")
         elif amm:
@@ -140,7 +173,10 @@ def score_token(pair, rug, now_ms=None):
             add("concentration", 15, 0, "no (non-pool) top-holder data")
             reasons.append("بدون داده‌ی هولدرها — تمرکز مالکیت نامشخص است")
         else:
-            top_pct = holders[0].get("pct")
+            # Largest non-pool holder, not just the first row — do not
+            # rely on RugCheck keeping the list sorted after exclusion.
+            pcts = [h.get("pct") for h in holders if h.get("pct") is not None]
+            top_pct = max(pcts) if pcts else None
             if top_pct is None:
                 add("concentration", 15, 0, "top holder pct unknown")
                 reasons.append("سهم بزرگ‌ترین هولدر نامشخص است")
@@ -187,10 +223,16 @@ def score_token(pair, rug, now_ms=None):
         reasons.append("بدون داده‌ی DexScreener — نقدینگی نامشخص است")
     else:
         liq = (pair.get("liquidity") or {}).get("usd")
-        if liq is None:
+        if liq is None and is_bonding_curve(rug, pair):
             # pump.fun bonding curve: no USD liquidity figure exists yet.
             # Partial credit — this is normal pre-migration, not a red flag.
             add("liquidity", 10, 5, "bonding curve — no USD liquidity figure (normal pre-migration)")
+        elif liq is None:
+            # Missing liquidity with no bonding curve to explain it is
+            # unknown risk, not partial credit (mirrors the scanner's
+            # size_guard, which fails closed here).
+            add("liquidity", 10, 0, "no liquidity data")
+            reasons.append("بدون داده‌ی نقدینگی — نقدینگی نامشخص است")
         elif liq >= 50000:
             add("liquidity", 10, 10, f"liquidity ${liq:,.0f}")
         elif liq >= 20000:
@@ -224,7 +266,23 @@ def score_token(pair, rug, now_ms=None):
             add("activity", 10, 0, "no m5 volume")
             reasons.append("⚠️ هیچ معامله‌ای در ۵ دقیقه‌ی اخیر نیست")
 
-    score = sum(c["points"] for c in components)
+    # --- 8. DexScreener presence adjustments (only when known) ----------
+    profile_bonus = 0
+    boost_penalty = 0
+    if has_profile:
+        profile_bonus = PROFILE_BONUS
+        add("dex_profile", PROFILE_BONUS, PROFILE_BONUS,
+            "DexScreener profile present (mild legitimacy signal)")
+    if boosted:
+        boost_penalty = -BOOST_PENALTY
+        total_text = f", totalAmount {boost_total:g}" \
+            if isinstance(boost_total, (int, float)) \
+            and not isinstance(boost_total, bool) else ""
+        add("dex_boost", 0, -BOOST_PENALTY,
+            f"paid DexScreener boost{total_text} (promotion, not quality)")
+        reasons.append(BOOST_REASON_FA)
+
+    score = max(0, min(MAX_SCORE, sum(c["points"] for c in components)))
     band, band_fa, emoji = band_for(score)
     if rug is not None and rug.get("rugged"):
         reasons.insert(0, "⛔️ RugCheck این توکن را rugged علامت زده است")
@@ -237,13 +295,27 @@ def score_token(pair, rug, now_ms=None):
         "reasons": reasons,
         "components": components,
         "rugcheck_score": (rug or {}).get("score_normalised"),
+        "profile_bonus": profile_bonus,
+        "boost_penalty": boost_penalty,
+        "has_profile": bool(has_profile),
+        "boosted": bool(boosted),
+        "boost_total": boost_total if boosted else None,
     }
 
 
-def score_mint(client, mint):
+def score_mint(client, mint, has_profile=None, boosted=None,
+               boost_total=None):
     """Fetch pair + RugCheck for a mint and score it.
 
-    Returns the score_token() dict plus mint/name/symbol, or
+    Panel/bot call this as score_mint(LiveClient(cfg), mint). The
+    optional profile/boost params default to None = "look it up": when
+    the client implements the DexScreener-extra feeds, enrichment is
+    fetched (cached, fail-soft) and merged into the result under the
+    contract field names (icon_url/header_url/description/links/
+    has_profile/boosted/boost_total). Explicit params win over the
+    lookup; legacy clients without the feeds get contract defaults and
+    the unchanged base score.
+    Returns the score_token() dict plus mint/name/symbol/enrichment, or
     {"error": ...} when a fetch fails. Never raises.
     """
     try:
@@ -258,7 +330,23 @@ def score_mint(client, mint):
         rug = client.rugcheck(mint)
     except Exception:
         rug = None
-    result = score_token(pair, rug)
+    enr = default_enrichment()
+    if has_profile is None or boosted is None or boost_total is None:
+        # Look up only what the caller did not supply; a client without
+        # the extra feeds yields {} and defaults stand.
+        try:
+            enr.update(fetch_enrichment_index(client).get(mint) or {})
+        except Exception:
+            pass
+    if has_profile is not None:
+        enr["has_profile"] = bool(has_profile)
+    if boosted is not None:
+        enr["boosted"] = bool(boosted)
+    if boost_total is not None:
+        enr["boost_total"] = boost_total
+    result = score_token(pair, rug, has_profile=enr["has_profile"],
+                         boosted=enr["boosted"],
+                         boost_total=enr["boost_total"])
     base = pair.get("baseToken") or {}
     result.update({
         "mint": mint,
@@ -267,6 +355,7 @@ def score_mint(client, mint):
         "price_usd": pair.get("priceUsd"),
         "liquidity_usd": (pair.get("liquidity") or {}).get("usd"),
         "dexscreener_url": pair.get("url"),
+        **enr,
     })
     return result
 
