@@ -5,7 +5,7 @@ no pump.fun website, no GMGN, no paid API. It polls
 ``getSignaturesForAddress`` on the pump.fun program account, fetches each
 new transaction (base64), and looks for a token-creation instruction.
 
-Verified live 2026-12-10 (SG server, solana-rpc.publicnode.com):
+Verified live 2026-12-10 (solana-rpc.publicnode.com):
 
 * Program throughput is ~25 tx/second, so a 60s scan cycle sees ~1,500
   new signatures; most are buys/sells, creates are a small minority.
