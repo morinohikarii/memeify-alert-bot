@@ -51,7 +51,22 @@
     "enabled": true,
     "poll_seconds": 60,
     "max_signatures": 10,
-    "max_tx_per_poll": 10
+    "max_tx_per_poll": 10,
+    "auto_approve_top_n": 0,
+    "auto_approve_min_score": 70
+  },
+  "limit_orders": {
+    "ttl_hours": 24,
+    "max_open": 10
+  },
+  "price_alerts": {
+    "max": 20
+  },
+  "rug_guard": {
+    "enabled": true,
+    "drop_pct": 50,
+    "floor_usd": 1000,
+    "cooldown_minutes": 30
   },
   "league": {
     "enabled": true,
