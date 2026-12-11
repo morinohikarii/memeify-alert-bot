@@ -15,6 +15,7 @@ Memeify watches Solana meme coins, scores them for rug risk, sends alerts, and l
 - **Smart-money alerts** — watch wallets you choose; get alerted when several of them buy the same token (off until you add wallets).
 - **Paper league** — conservative / balanced / aggressive strategy profiles trade the same signals side by side.
 - **Panel + Mini App** — a web dashboard and Telegram Mini App (live alerts, league, rug radar, watchlist, your portfolio) in `panel/`.
+- **Chart page** — TradingView-style candlestick chart for meme coins (1m–1d, GeckoTerminal OHLCV + DexScreener meta) with an exchange-style paper order panel (buy/sell tabs, % buttons, position + PnL), plus a TradingView tab for major symbols (SOL/BTC/ETH/BNB).
 - **4 languages** — فارسی / English / Русский / 中文, auto-detected from Telegram, switchable with `/language`.
 - **Pure Python stdlib** — no pip installs, JSON storage, runs anywhere Python 3.10+ runs.
 
@@ -49,6 +50,7 @@ python3 test_memeify.py
 python3 test_pump_listener.py
 python3 test_inventions.py
 python3 test_manual.py
+python3 test_chart.py
 python3 test_i18n.py
 ```
 
@@ -84,6 +86,7 @@ MIT — free to use, copy and modify.
 - **هشدار اسمارت‌مانی** — کیف‌پول‌هایی که خودت انتخاب می‌کنی زیر نظر گرفته می‌شوند؛ وقتی چندتایشان یک توکن را خریدند هشدار می‌گیری (تا وقتی کیف‌پول اضافه نکنی خاموش است).
 - **لیگ تمرینی** — سه پروفایل محافظه‌کار / متعادل / تهاجمی با همان سیگنال‌ها کنار هم ترید می‌کنند.
 - **پنل + مینی‌اپ** — داشبورد وب و مینی‌اپ تلگرام (هشدار زنده، لیگ، رادار راگ، واچ‌لیست، سبد تو) در پوشه‌ی `panel/`.
+- **صفحه‌ی نمودار** — نمودار کندلی به سبک TradingView برای میم‌کوین‌ها (۱ دقیقه تا ۱ روز، داده‌ی GeckoTerminal + DexScreener) با پنل سفارش صرافی‌طور تمرینی (تب خرید/فروش، دکمه‌های درصدی، پوزیشن و سود/ضرر) و تب TradingView برای نمادهای اصلی (SOL/BTC/ETH/BNB).
 - **۴ زبانه** — فارسی / English / Русский / 中文، تشخیص خودکار از تلگرام، تغییر با `/language`.
 - **فقط پایتون استاندارد** — بدون نصب پکیج، ذخیره‌سازی JSON، روی هر جایی که پایتون ۳٫۱۰+ دارد اجرا می‌شود.
 
