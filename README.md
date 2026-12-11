@@ -16,6 +16,11 @@ Memeify watches Solana meme coins, scores them for rug risk, sends alerts, and l
 - **Paper league** — conservative / balanced / aggressive strategy profiles trade the same signals side by side.
 - **Panel + Mini App** — a web dashboard and Telegram Mini App (live alerts, league, rug radar, watchlist, your portfolio) in `panel/`.
 - **Chart page** — TradingView-style candlestick chart for meme coins (1m–1d, GeckoTerminal OHLCV + DexScreener meta) with an exchange-style paper order panel (buy/sell tabs, % buttons, position + PnL), plus a TradingView tab for major symbols (SOL/BTC/ETH/BNB).
+- **Per-position rules + orders (v3)** — custom stop-loss / take-profit / trailing stop per position (`/rules`), virtual limit orders (`/limit`, `/limits`), one-shot price alerts (`/palert`, `/palerts`), and a rug guard that warns when an open position's liquidity collapses (auto-exit is opt-in).
+- **Token page (v3)** — `/token?mint=...` with chart (MA7/MA25 + RSI), rug-radar breakdown, your position/trades, and market/limit order + price-alert forms.
+- **Reports (v3)** — daily PnL report (`/report`, ~21:00 Tehran), Friday league card, and a PnL share-card photo (`/pnlcard`, pure-stdlib PNG, labelled virtual).
+- **Smart-money discovery (v3)** — admin-managed watchlist (`/smartadd` / `/smartdel` / `/smartlist`, cluster alert at ≥3 watched wallets) plus API auto-discovery of early buyers via GeckoTerminal (`/smartdiscover`, `/smartcandidates`; heuristic scores, manual approval by default).
+- **DexScreener enrichment (v3)** — profile feeds as an extra discovery source; icon/description/socials in alerts and panel; profile = +3 radar, paid boost = −3 with a caution flag; trending-metas dashboard section.
 - **4 languages** — فارسی / English / Русский / 中文, auto-detected from Telegram, switchable with `/language`.
 - **Pure Python stdlib** — no pip installs, JSON storage, runs anywhere Python 3.10+ runs.
 
@@ -41,7 +46,7 @@ HTTPS URL in `panel_url` in `config.json` (empty = button hidden).
 
 ## Configuration
 
-Everything lives in `config.json`: filters, paper rules (starting balance, trade size, stop-loss / take-profit / max hold), scanner intervals, pump.fun listener, smart-money watchlist. No secrets in that file — the token stays in `token.txt`.
+Everything lives in `config.json`: filters, paper rules (starting balance, trade size, stop-loss / take-profit / max hold), scanner intervals, pump.fun listener, smart-money watchlist, limit orders / price alerts / rug guard. No secrets in that file — the token stays in `token.txt`.
 
 ## Tests
 
@@ -52,11 +57,30 @@ python3 test_inventions.py
 python3 test_manual.py
 python3 test_chart.py
 python3 test_i18n.py
+python3 test_bonding.py
+python3 test_orders.py
+python3 test_bot_features.py
+python3 test_panel_features.py
+python3 test_dexextras.py
+python3 test_dexpanel.py
 ```
+
+Or all at once: `python3 -m unittest discover -p 'test_*.py'`
 
 ## Honest disclaimer
 
 This is a practice and alerting tool, not financial advice and not a money printer. Meme coins are extremely risky; most go to zero. Paper results do not prove real-world profitability (no slippage, no MEV, no failed transactions). The viral posts that inspired this design made unverified profit claims — this bot exists so you can check such claims with play money instead of believing them.
+
+## v3 — big update (12 December 2026)
+
+Everything remains virtual/paper money; no real trades, wallet keys or signing.
+
+- **Bonding-curve filter fix**: `pump_fun` market accepted, pool/bonding-curve accounts excluded from top-holder math, partial credit for unknown bonding-curve liquidity via the `totalMarketLiquidity` proxy (same $5,000 floor). Real whales, tiny explicit liquidity, live freeze/mint authority and `rugged` flags still fail.
+- **Per-position SL/TP + trailing stop** (`/rules`, 🎯 button; defaults −8%/+50%), **virtual limit orders** (`/limit`, `/limits`; 24h TTL, max 10, balance checked at fill), **price alerts** (`/palert`, `/palerts`; one-shot, max 20), **rug guard** on open positions (liquidity −50% from entry or under $1,000 → urgent alert; auto-exit opt-in toggle, default alert-only).
+- **Chart indicators** MA7/MA25 + RSI(14); **token page** `/token?mint=...` with radar breakdown, own position/trades, order panel, limit/alert forms and rules editor; mini-app lists open orders/alerts with cancel/delete.
+- **Daily PnL report** (`/report`; ~21:00 Tehran to admin + opt-in users), **weekly league card** (Fridays ~20:00, admin), **PnL share card** (`/pnlcard`, pure-stdlib PNG, labelled virtual).
+- **Smart-money**: manual admin watchlist (`/smartadd|smartdel|smartlist`, cluster alert at ≥3 watched wallets) plus **API auto-discovery** (`/smartdiscover`, `/smartcandidates`): early buyers of winner tokens from GeckoTerminal pool trades, scored by repeat early appearances, approve/reject by button; auto-approve only if `smart_money.auto_approve_top_n > 0` (default 0 = manual). Honest limit: GeckoTerminal trades are sampled/recent and true wallet PnL needs a keyed API — scores are heuristic, not proof of profit.
+- **DexScreener enrichment**: profile feeds as an extra discovery source; icon/description/socials in alerts and panel; profile = +3 radar, paid boost = −3 plus a caution flag (promotion ≠ quality); trending-metas dashboard section; paid orders on the token page. All feeds cached 120s, fail-soft (60 req/min limit).
 
 ## Donate
 
@@ -87,6 +111,11 @@ MIT — free to use, copy and modify.
 - **لیگ تمرینی** — سه پروفایل محافظه‌کار / متعادل / تهاجمی با همان سیگنال‌ها کنار هم ترید می‌کنند.
 - **پنل + مینی‌اپ** — داشبورد وب و مینی‌اپ تلگرام (هشدار زنده، لیگ، رادار راگ، واچ‌لیست، سبد تو) در پوشه‌ی `panel/`.
 - **صفحه‌ی نمودار** — نمودار کندلی به سبک TradingView برای میم‌کوین‌ها (۱ دقیقه تا ۱ روز، داده‌ی GeckoTerminal + DexScreener) با پنل سفارش صرافی‌طور تمرینی (تب خرید/فروش، دکمه‌های درصدی، پوزیشن و سود/ضرر) و تب TradingView برای نمادهای اصلی (SOL/BTC/ETH/BNB).
+- **حدها و سفارش‌ها (نسخه ۳)** — حد ضرر/حد سود/تریلینگ دلخواه هر پوزیشن (`/rules`)، سفارش محدود مجازی (`/limit`، `/limits`)، هشدار قیمت یک‌بارمصرف (`/palert`، `/palerts`) و نگهبان راگ روی پوزیشن باز (خروج خودکار فقط با فعال‌کردن دستی).
+- **صفحه‌ی توکن (نسخه ۳)** — `/token?mint=...` با نمودار (MA7/MA25 + RSI)، جزئیات رادار راگ، پوزیشن و تریدهای خودت و فرم سفارش مارکت/لیمیت + هشدار قیمت.
+- **گزارش‌ها (نسخه ۳)** — گزارش روزانه‌ی سود/زیان (`/report`، حدود ۲۱:۰۰ تهران)، کارت لیگ جمعه‌ها و کارت تصویری سود (`/pnlcard`).
+- **کشف اسمارت‌مانی (نسخه ۳)** — واچ‌لیست دستی ادمین (`/smartadd` / `/smartdel` / `/smartlist`) + کشف خودکار خریداران زودهنگام از GeckoTerminal (`/smartdiscover`، `/smartcandidates`؛ امتیاز هیوریستیک، تأیید دستی پیش‌فرض).
+- **غنی‌سازی DexScreener (نسخه ۳)** — فید پروفایل‌ها به‌عنوان منبع کشف اضافه؛ آیکون/توضیحات/لینک‌های اجتماعی در هشدار و پنل؛ پروفایل ‎+۳ رادار، بوست پولی ‎−۳ با پرچم احتیاط؛ بخش متاهای ترند در داشبورد.
 - **۴ زبانه** — فارسی / English / Русский / 中文، تشخیص خودکار از تلگرام، تغییر با `/language`.
 - **فقط پایتون استاندارد** — بدون نصب پکیج، ذخیره‌سازی JSON، روی هر جایی که پایتون ۳٫۱۰+ دارد اجرا می‌شود.
 
@@ -100,6 +129,38 @@ MIT — free to use, copy and modify.
 ## سلب مسئولیت صادقانه
 
 این ابزار تمرین و هشدار است، نه مشاوره‌ی مالی و نه ماشین چاپ پول. میم‌کوین‌ها به‌شدت پرریسک‌اند و بیشترشان صفر می‌شوند. نتیجه‌ی تمرینی سوددهی واقعی را ثابت نمی‌کند. پست‌های وایرالی که الهام‌بخش این طراحی بودند ادعاهای سود تأییدنشده داشتند — این بات برای این است که چنین ادعاهایی را با پول بازی چک کنی، نه اینکه باورشان کنی.
+
+## نسخه ۳ — آپدیت بزرگ (۱۲ دسامبر ۲۰۲۶)
+
+همه‌چیز همچنان پول مجازی/تمرینی است؛ هیچ ترید واقعی، کلید کیف‌پول یا امضایی در کار نیست.
+
+### فیکس فیلتر کوین‌های تازه‌ی pump.fun
+مشکل فیلتر کوین‌های تازه‌ی bonding-curve رفع شد: بازار `pump_fun` پذیرفته می‌شود، حساب‌های استخر/باندینگ‌کر‌او از محاسبه‌ی بزرگ‌ترین هولدر کنار گذاشته می‌شوند، و برای نقدینگی نامشخص روی باندینگ‌کر‌او اعتبار جزئی با پروکسی `totalMarketLiquidity` داده می‌شود (همان حداقل ۵٬۰۰۰ دلار). کوین با نقدینگی واقعاً کم، نهنگ واقعی، اختیار فریز/مینت زنده یا پرچم `rugged` همچنان رد می‌شود.
+
+### حدها، سفارش محدود، هشدار قیمت، نگهبان راگ (`orders.py`)
+- حد ضرر/حد سود دلخواه هر پوزیشن + تریلینگ استاپ: `/rules <mint|نماد> [sl%] [tp%] [trailing%]` و دکمه‌ی «🎯 حدها» در سبد؛ پیش‌فرض ‎-۸٪/‎+۵۰٪.
+- سفارش محدود مجازی: `/limit buy <mint> <usd> <قیمت>` و `/limit sell <mint|نماد> <usd|all> <قیمت>`؛ `/limits` برای دیدن/لغو. اعتبار پیش‌فرض ۲۴ ساعت، حداکثر ۱۰ سفارش باز. موجودی رزرو نمی‌شود و هنگام اجرا چک می‌شود.
+- هشدار قیمت: `/palert <mint> <قیمت>` (جهت خودکار)، `/palerts` برای حذف؛ یک‌بارمصرف، حداکثر ۲۰.
+- نگهبان راگ روی پوزیشن‌های باز: افت نقدینگی ≥۵۰٪ از لحظه‌ی ورود یا زیر ۱٬۰۰۰ دلار → هشدار فوری؛ خروج خودکار فقط با دکمه‌ی «🛡️ نگهبان راگ» (پیش‌فرض خاموش = فقط هشدار). تنظیمات در `config.json → rug_guard`.
+
+### نمودار و صفحه‌ی توکن (پنل)
+- اندیکاتور MA7/MA25 و RSI(14) روی نمودار میم‌ها (قابل روشن/خاموش).
+- صفحه‌ی `/token?mint=...`: نمودار + امتیاز رادار با جزئیات + پوزیشن و تریدهای خودت + خرید/فروش + سفارش محدود + هشدار قیمت + ویرایش حدها.
+- پنل سفارش چارت/توکن: حالت مارکت/لیمیت، حدهای پیشرفته، فرم هشدار قیمت. مینی‌اپ سفارش‌ها و هشدارهای باز را با دکمه‌ی لغو/حذف نشان می‌دهد.
+
+### گزارش، لیگ هفتگی، کارت سود
+- `/report` گزارش سود و زیان (ادمین: + لیگ و ایتاچی اگر فایل‌هایش خوانا باشند)؛ گزارش روزانه ساعت ~۲۱:۰۰ تهران برای ادمین و کاربرانِ opt-in؛ کارت لیگ جمعه‌ها ~۲۰:۰۰ برای ادمین.
+- `/pnlcard` و دکمه‌ی «🖼️ کارت سود»: تصویر PNG آخرین ترید/سبد به سبک میمی‌فای، با برچسب مجازی.
+
+### اسمارت‌مانی: دستی + کشف خودکار با API
+- دستی (ادمین): `/smartadd <آدرس>`، `/smartdel`، `/smartlist`؛ هشدار وقتی ≥۳ کیف‌پول تحت نظر یک کوین را بخرند. واچ‌لیست خالی = صفر کال RPC.
+- کشف خودکار: `/smartdiscover` و `/smartcandidates` (ادمین). از تریدهای استخر در GeckoTerminal خریداران زودهنگام توکن‌های برنده استخراج و بر اساس تکرار حضور زودهنگام در چند برنده امتیازدهی می‌شوند؛ تأیید/رد با دکمه. تأیید خودکار فقط اگر `smart_money.auto_approve_top_n` در کانفیگ > ۰ شود (پیش‌فرض ۰ = دستی).
+- ⚠️ محدودیت صادقانه: تریدهای GeckoTerminal نمونه‌ای و اخیرند و بدون API کلیددار (Birdeye/Helius) سود واقعی کیف‌پول قابل محاسبه نیست؛ امتیازها هیوریستیک‌اند، نه مدرک سوددهی.
+
+### غنی‌سازی DexScreener
+- کشف اضافه از `token-profiles/latest` و `recent-updates` (فقط سولانا)؛ آیکون/توضیحات/لینک‌های اجتماعی در هشدار و پنل.
+- داشتن پروفایل DexScreener ‏+۳ امتیاز رادار؛ بوست پولی ‏−۳ و پرچم احتیاط «🚀 بوست پولی دارد — تبلیغ ≠ کیفیت» (تبلیغ نشانه‌ی کیفیت نیست).
+- بخش «🔥 متاهای ترند» در داشبورد و سفارش‌های پولی توکن در صفحه‌ی توکن. همه‌ی فیدها کش ۱۲۰ ثانیه‌ای و fail-soft دارند (محدودیت ۶۰ درخواست/دقیقه).
 
 ## دونیت
 
