@@ -65,12 +65,17 @@ def fetch_live_quote(cfg, mint, client=None):
     if price <= 0:
         return None, "قیمت زنده نامعتبر است"
     base = best.get("baseToken") or {}
+    try:
+        liquidity_usd = float((best.get("liquidity") or {}).get("usd"))
+    except (TypeError, ValueError):
+        liquidity_usd = None
     return ({
         "mint": mint,
         "price_usd": price,
         "name": base.get("name") or "?",
         "symbol": base.get("symbol") or "?",
         "url": best.get("url"),
+        "liquidity_usd": liquidity_usd,
     }, None)
 
 
@@ -85,11 +90,100 @@ def _valid_amount(usd):
     return value, None
 
 
-def manual_buy(cfg, pf, quote, usd):
+def _validate_rule_pct(value, lo, hi, error):
+    """Parse one rule percent; returns (float, error)."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None, error
+    if not math.isfinite(value) or value < lo or value > hi:
+        return None, error
+    return value, None
+
+
+SL_PCT_ERROR = "حد ضرر باید بین ‎-۹۰٪ تا ‎-۰٫۱٪ باشد"
+TP_PCT_ERROR = "حد سود باید بین ‎+۰٫۱٪ تا ‎+۱۰۰۰٪ باشد"
+TRAILING_PCT_ERROR = "تریلینگ باید بین ‎۰٫۱٪ تا ‎۵۰٪ باشد (۰ یعنی خاموش)"
+
+
+def _validate_rules(sl_pct, tp_pct, trailing_pct):
+    """Validate provided (non-None) rule pcts.
+
+    Returns (sl, tp, trailing, error); trailing 0 normalises to None
+    (off). Values that were None stay None (= not provided / default).
+    """
+    sl = tp = trailing = None
+    if sl_pct is not None:
+        sl, err = _validate_rule_pct(sl_pct, -90.0, -0.1, SL_PCT_ERROR)
+        if err:
+            return None, None, None, err
+    if tp_pct is not None:
+        tp, err = _validate_rule_pct(tp_pct, 0.1, 1000.0, TP_PCT_ERROR)
+        if err:
+            return None, None, None, err
+    if trailing_pct is not None:
+        try:
+            raw = float(trailing_pct)
+        except (TypeError, ValueError):
+            return None, None, None, TRAILING_PCT_ERROR
+        if raw == 0:
+            trailing = None
+        else:
+            trailing, err = _validate_rule_pct(raw, 0.1, 50.0, TRAILING_PCT_ERROR)
+            if err:
+                return None, None, None, err
+    return sl, tp, trailing, None
+
+
+def set_position_rules(cfg, pf, mint, sl_pct=None, tp_pct=None, trailing_pct=None):
+    """Update per-position SL/TP/trailing rules. Returns (pos, error).
+
+    Only provided (non-None) args change; trailing_pct=0 disables the
+    trailing stop. stop_loss_price / take_profit_price are recomputed
+    from entry_price and the effective pcts. Pure; caller saves.
+    """
+    pos = None
+    for p in (pf or {}).get("positions", []) or []:
+        if p.get("mint") == mint:
+            pos = p
+            break
+    if pos is None:
+        return None, "این کوین رو نداری (پوزیشن بازی برایش نیست)"
+    sl, tp, trailing, err = _validate_rules(sl_pct, tp_pct, trailing_pct)
+    if err:
+        return None, err
+    engine = PaperEngine(cfg or {}, pf)
+    entry = pos.get("entry_price") or 0
+    if sl_pct is not None:
+        pos["sl_pct"] = sl
+    elif pos.get("sl_pct") is None:
+        pos["sl_pct"] = engine.stop_loss_pct
+    if tp_pct is not None:
+        pos["tp_pct"] = tp
+    elif pos.get("tp_pct") is None:
+        pos["tp_pct"] = engine.take_profit_pct
+    if trailing_pct is not None:
+        newly_enabled = trailing is not None and not pos.get("trailing_pct")
+        pos["trailing_pct"] = trailing
+        if newly_enabled:
+            pos["peak_price"] = max(pos.get("peak_price") or entry, entry)
+    pos.setdefault("trailing_pct", None)
+    pos.setdefault("peak_price", entry)
+    pos.setdefault("entry_liquidity_usd", None)
+    pos.setdefault("last_rug_alert_ms", None)
+    if entry:
+        pos["stop_loss_price"] = entry * (1 + pos["sl_pct"] / 100.0)
+        pos["take_profit_price"] = entry * (1 + pos["tp_pct"] / 100.0)
+    return pos, None
+
+
+def manual_buy(cfg, pf, quote, usd, sl_pct=None, tp_pct=None, trailing_pct=None):
     """Open a MANUAL paper position in ``pf`` at the quoted live price.
 
     Same auto-close rules as the auto engine (SL/TP/max hold) apply to
     manual positions — the bot's cycle closes them the same way.
+    Optional per-position sl_pct/tp_pct/trailing_pct override the
+    config paper.* defaults (trailing_pct None/0 = off).
     Returns (position, error). Pure function (no I/O); caller saves.
     """
     mint = (quote or {}).get("mint", "")
@@ -105,7 +199,12 @@ def manual_buy(cfg, pf, quote, usd):
         return None, f"حداقل مبلغ هر ترید دستی ${MANUAL_MIN_USD:,.0f} است"
     if amount_usd > MANUAL_MAX_USD:
         return None, f"حداکثر مبلغ هر ترید دستی ${MANUAL_MAX_USD:,.0f} است"
+    sl, tp, trailing, err = _validate_rules(sl_pct, tp_pct, trailing_pct)
+    if err:
+        return None, err
     engine = PaperEngine(cfg, pf)
+    eff_sl = engine.stop_loss_pct if sl is None else sl
+    eff_tp = engine.take_profit_pct if tp is None else tp
     if any(p["mint"] == mint for p in pf.get("positions", [])):
         return None, "این کوین رو همین الان داری (اول بفروشش)"
     if len(pf.get("positions", [])) >= engine.max_open:
@@ -123,8 +222,14 @@ def manual_buy(cfg, pf, quote, usd):
         "opened_at_ms": opened,
         "opened_at": iso_now(),
         "radar_score": quote.get("radar_score"),
-        "stop_loss_price": price * (1 + engine.stop_loss_pct / 100.0),
-        "take_profit_price": price * (1 + engine.take_profit_pct / 100.0),
+        "stop_loss_price": price * (1 + eff_sl / 100.0),
+        "take_profit_price": price * (1 + eff_tp / 100.0),
+        "sl_pct": eff_sl,
+        "tp_pct": eff_tp,
+        "trailing_pct": trailing,
+        "peak_price": price,
+        "entry_liquidity_usd": quote.get("liquidity_usd"),
+        "last_rug_alert_ms": None,
         "max_hold_until_ms": opened + engine.max_hold_ms,
         "manual": True,
         "source": "manual",
@@ -181,6 +286,11 @@ def manual_sell(cfg, pf, mint_or_symbol, usd_or_all, price):
         "pnl_pct": round((pnl / portion_size * 100.0) if portion_size else 0.0, 2),
         "reason": "manual_partial",
         "radar_score": pos.get("radar_score"),
+        "sl_pct": pos.get("sl_pct"),
+        "tp_pct": pos.get("tp_pct"),
+        "trailing_pct": pos.get("trailing_pct"),
+        "peak_price": pos.get("peak_price"),
+        "entry_liquidity_usd": pos.get("entry_liquidity_usd"),
         "opened_at": pos.get("opened_at"),
         "closed_at": iso_now(),
         "hold_minutes": round((now_ms() - pos["opened_at_ms"]) / 60000.0, 1),
@@ -323,7 +433,7 @@ def iso_now():
 class PaperEngine:
     """One virtual portfolio.
 
-    ``state`` is the dict holding ttheir portfolio's balance_usd /
+    ``state`` is the dict holding this portfolio's balance_usd /
     positions / trades — the bot's main state for the admin's own portfolio,
     or a league strategy's sub-dict. ``params`` overrides the
     config paper.* rules (used by league strategies); None means
@@ -377,6 +487,12 @@ class PaperEngine:
             "radar_score": candidate.get("radar_score"),
             "stop_loss_price": price * (1 + self.stop_loss_pct / 100.0),
             "take_profit_price": price * (1 + self.take_profit_pct / 100.0),
+            "sl_pct": self.stop_loss_pct,
+            "tp_pct": self.take_profit_pct,
+            "trailing_pct": None,
+            "peak_price": price,
+            "entry_liquidity_usd": candidate.get("liquidity_usd"),
+            "last_rug_alert_ms": None,
             "max_hold_until_ms": opened + self.max_hold_ms,
         }
         self.state["positions"].append(pos)
@@ -401,6 +517,11 @@ class PaperEngine:
             "pnl_pct": round(pnl_pct, 2),
             "reason": reason,
             "radar_score": pos.get("radar_score"),
+            "sl_pct": pos.get("sl_pct", self.stop_loss_pct),
+            "tp_pct": pos.get("tp_pct", self.take_profit_pct),
+            "trailing_pct": pos.get("trailing_pct"),
+            "peak_price": pos.get("peak_price"),
+            "entry_liquidity_usd": pos.get("entry_liquidity_usd"),
             "opened_at": pos.get("opened_at"),
             "closed_at": iso_now(),
             "hold_minutes": round((closed - pos["opened_at_ms"]) / 60000.0, 1),
@@ -412,19 +533,34 @@ class PaperEngine:
 
     # -- update -----------------------------------------------------------
     def update_positions(self, prices):
-        """Check open positions against fresh prices. Returns closed trades."""
+        """Check open positions against fresh prices. Returns closed trades.
+
+        Per-position sl_pct/tp_pct/trailing_pct (when present) override
+        the engine defaults; old positions without those fields fall
+        back to the engine defaults. Check order: max-hold, SL, TP,
+        trailing. Peak price ratchets up before the trailing check.
+        """
         closed = []
         for pos in list(self.state["positions"]):
             price = prices.get(pos["mint"])
             if price is None or price <= 0:
                 continue  # no fresh price: keep holding, never guess
+            peak = pos.get("peak_price")
+            pos["peak_price"] = price if peak is None else max(peak, price)
             change = (price - pos["entry_price"]) / pos["entry_price"] * 100.0
-            if change <= self.stop_loss_pct:
-                closed.append(self.close_position(pos, price, "stop_loss"))
-            elif change >= self.take_profit_pct:
-                closed.append(self.close_position(pos, price, "take_profit"))
-            elif now_ms() >= pos["max_hold_until_ms"]:
+            sl_pct = pos.get("sl_pct")
+            sl_pct = self.stop_loss_pct if sl_pct is None else sl_pct
+            tp_pct = pos.get("tp_pct")
+            tp_pct = self.take_profit_pct if tp_pct is None else tp_pct
+            trailing_pct = pos.get("trailing_pct")
+            if now_ms() >= pos["max_hold_until_ms"]:
                 closed.append(self.close_position(pos, price, "max_hold"))
+            elif change <= sl_pct:
+                closed.append(self.close_position(pos, price, "stop_loss"))
+            elif change >= tp_pct:
+                closed.append(self.close_position(pos, price, "take_profit"))
+            elif trailing_pct and price <= pos["peak_price"] * (1 - trailing_pct / 100.0):
+                closed.append(self.close_position(pos, price, "trailing_stop"))
         return closed
 
     # -- stats ------------------------------------------------------------
@@ -486,7 +622,7 @@ STRATEGY_PROFILES = {
 
 
 class League:
-    """Paper-trading league: Admin + built-in strategy profiles.
+    """Paper-trading league: the admin + built-in strategy profiles.
 
     State lives under state["league"]["portfolios"][name], each a
     {"balance_usd", "positions", "trades"} dict owned by one
@@ -608,7 +744,7 @@ def run_cycle(cfg, state, client=None, save=True):
     """
     if client is None:
         client = LiveClient(cfg)
-    # the admin's own portfolio (auto engine) — the top level IS their portfolio
+    # the admin's own portfolio (auto engine) — the top level IS his portfolio
     # before migration, users["<admin_user_id>"] after it.
     admin_pf = get_user_portfolio(state, ADMIN_USER_ID, cfg)
     engine = PaperEngine(cfg, admin_pf)
@@ -737,14 +873,14 @@ def main(argv=None):
     ap.add_argument("--league-reset", action="store_true",
                     help="reset league strategy portfolios (the admin's own portfolio untouched)")
     ap.add_argument("--migrate-users", action="store_true",
-                    help="move the original global portfolio into the admin user portfolio and save")
+                    help="move the original global portfolio into the admin's user portfolio and save")
     args = ap.parse_args(argv)
     cfg = load_config()
     state = load_state()
     if args.migrate_users:
         if migrate_main_to_users(state):
             save_state(state)
-            print("Migrated: the global portfolio is now the admin user portfolio "
+            print("Migrated: the global portfolio is now the admin's user portfolio "
                   "(users/<admin_user_id>).")
         else:
             print("Nothing to migrate (already migrated or empty).")
