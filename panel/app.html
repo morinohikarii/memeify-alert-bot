@@ -173,6 +173,19 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
     .row input{min-width:0}
     .hero .bal{font-size:36px}
   }
+  .token-link{color:inherit;text-decoration:none;border-bottom:1px dotted var(--accent)}
+  .mini-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+    padding:8px 0;border-top:1px solid var(--border);font-size:13px;flex-wrap:wrap}
+  .mini-row:first-of-type{border-top:0}
+  .tok-icon{width:22px;height:22px;border-radius:50%;vertical-align:-6px;
+    margin-inline-end:6px;object-fit:cover;background:var(--surface-alt)}
+  .boost-badge{font-size:12px;cursor:help}
+  .meta-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+    padding:8px 0;border-top:1px solid var(--border);font-size:14px;flex-wrap:wrap}
+  .meta-row:first-of-type{border-top:0}
+  .meta-name{min-width:0;overflow-wrap:anywhere}
+  .meta-emoji{font-size:16px}
+  .meta-nums{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -226,6 +239,10 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
     </div>
     <div id="me-note" style="margin-top:8px"></div>
     <div id="me-positions" style="margin-top:8px"></div>
+    <h2 style="font-size:14px;margin:14px 0 4px">📋 سفارش‌های لیمیت من</h2>
+    <div id="me-orders"></div>
+    <h2 style="font-size:14px;margin:14px 0 4px">🔔 هشدارهای قیمت من</h2>
+    <div id="me-alerts"></div>
     <div id="me-trades" style="margin-top:8px"></div>
   </section>
 
@@ -281,6 +298,12 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   <section class="card">
     <h2>🚨 هشدارهای اخیر</h2>
     <div id="alerts-list"><p class="sub">…</p></div>
+  </section>
+
+  <section class="card" id="metas-section" style="display:none">
+    <h2>🔥 متاهای ترند</h2>
+    <p class="sub">روایت‌های داغ بازار میم‌کوین‌ها در DexScreener — فقط برای دیدن حال‌وهوای بازار، نه سیگنال خرید.</p>
+    <div id="metas-list"></div>
   </section>
 
   <section class="card">
