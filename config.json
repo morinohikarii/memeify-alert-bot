@@ -1,0 +1,60 @@
+{
+  "_comment": "Memeify v1 — Meme-coin alert + PAPER trading bot (practice only, no real money). All money values are virtual USD. Edit freely; no secrets in this file.",
+  "_comment_admin_user_id": "Set admin_user_id to your own Telegram user id (the bot owner's id; owns the main portfolio shown on the public dashboard). 0 = not configured.",
+  "admin_user_id": 0,
+  "_comment_panel_url": "Public HTTPS URL of your panel Mini App (e.g. https://panel.example.com/app). Empty = the Panel & Mini App button is hidden.",
+  "panel_url": "",
+  "alerts": {
+    "enabled": true
+  },
+  "chain": "solana",
+  "filters": {
+    "freeze_revoked": true,
+    "lp_safe": true,
+    "max_insiders": 0,
+    "max_market_cap_usd": 500000.0,
+    "max_top_holder_pct": 20.0,
+    "min_buys_5m": 10,
+    "min_liquidity_usd": 5000.0,
+    "min_smart_wallets": 0,
+    "min_volume_5m_usd": 1000.0,
+    "mint_revoked": true
+  },
+  "language": "fa",
+  "paper": {
+    "max_hold_minutes": 60,
+    "max_open_positions": 3,
+    "starting_balance_usd": 110.0,
+    "stop_loss_pct": -8.0,
+    "take_profit_pct": 50.0,
+    "trade_size_usd": 10.0
+  },
+  "scanner": {
+    "dexscreener_base": "https://api.dexscreener.com",
+    "http_timeout_seconds": 20,
+    "max_age_minutes": 120,
+    "max_new_per_cycle": 10,
+    "poll_seconds": 60,
+    "rugcheck_base": "https://api.rugcheck.xyz/v1",
+    "solana_rpc_url": "https://solana-rpc.publicnode.com",
+    "use_gmgn_api": false,
+    "use_pumpfun_api": false
+  },
+  "pump_listener": {
+    "enabled": true,
+    "poll_seconds": 15,
+    "max_signatures_per_poll": 100,
+    "max_tx_per_poll": 30
+  },
+  "smart_money_watchlist": [],
+  "smart_money": {
+    "enabled": true,
+    "poll_seconds": 60,
+    "max_signatures": 10,
+    "max_tx_per_poll": 10
+  },
+  "league": {
+    "enabled": true,
+    "strategies": {}
+  }
+}
