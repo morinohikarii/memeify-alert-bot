@@ -66,6 +66,15 @@ try:  # per-position rules in paper.py (newer engine)
 except Exception:  # pragma: no cover
     set_position_rules = None
 import pnl_card  # noqa: E402
+import bot_features  # noqa: E402
+import bsc_scanner  # noqa: E402
+import copytrade  # noqa: E402
+import graduation  # noqa: E402
+import journal  # noqa: E402
+import leaderboard as lb  # noqa: E402
+import risk  # noqa: E402
+import signal_channel  # noqa: E402
+import whale_alerts  # noqa: E402
 import report as reportmod  # noqa: E402
 from storage import (ADMIN_USER_ID, load_config, load_state,
                      migrate_main_to_users, save_state)  # noqa: E402
@@ -359,7 +368,12 @@ def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False):
          {"text": t(lang, "btn_trades"), "callback_data": "trades"}],
         [{"text": t(lang, "btn_filters"), "callback_data": "filters"},
          {"text": t(lang, "btn_watch"), "callback_data": "watch"}],
-        [{"text": t(lang, "btn_league"), "callback_data": "league"}],
+        [{"text": t(lang, "btn_league"), "callback_data": "league"},
+         {"text": t(lang, "btn_leaderboard"),
+          "callback_data": "leaderboard"}],
+        [{"text": t(lang, "btn_copytrade"),
+          "callback_data": "copytrade"},
+         {"text": t(lang, "btn_journal"), "callback_data": "journal"}],
         [{"text": t(lang, "btn_manual"), "callback_data": "manual"}],
         [{"text": t(lang, "btn_report"), "callback_data": "report"},
          {"text": t(lang, "btn_pnlcard"), "callback_data": "pnlcard"}],
@@ -381,7 +395,7 @@ def _peek_portfolio(state, user_id):
     pf = users.get(str(user_id))
     if pf is None and str(user_id) == ADMIN_USER_ID and \
             (state or {}).get("balance_usd") is not None:
-        return state  # pre-migration: top level is the admin's portfolio
+        return state  # pre-migration: top level is Mori's portfolio
     return pf if isinstance(pf, dict) else None
 
 
@@ -483,8 +497,9 @@ def language_keyboard(lang="fa"):
 
 
 # Persistent bottom-of-screen reply keyboard: ONE big full-width
-# plain-text «🚩 منوی اصلی» button (12 Dec 2026 — alert messages
-# bury the inline menu, and an 8-button grid was not wanted). It must NOT open the mini-app: pressing it
+# plain-text «🚩 منوی اصلی» button (Mori's correction, 12 Dec 2026 —
+# alert messages bury the inline menu, and an 8-button grid was
+# not what he wanted). It must NOT open the mini-app: pressing it
 # sends the label as a message and runs exactly the /start handler,
 # bringing the inline glass menu back up. The mini-app stays on the
 # inline «📱 پنل و مینی‌اپ» button in main_keyboard().
@@ -596,6 +611,23 @@ def cmd_buy(cfg, state, user_id, parts, client=None, limiter=None, lang="fa"):
     if err:
         return f"❌ {translate_error(err, lang)}"
     pf = get_user_portfolio(state, user_id, cfg)
+    resized = None
+    rsettings = risk.peek_settings(state, user_id)
+    if risk.should_apply_to_manual(rsettings):
+        score = quote.get("radar_score")
+        if score is None and (quote.get("chain") or "solana") == "solana":
+            try:
+                score = (score_mint(client or LiveClient(cfg), mint)
+                         or {}).get("score")
+            except Exception:
+                score = None
+        sized, _reason = risk.size_position(
+            risk.portfolio_equity(pf), risk.open_exposure_usd(pf),
+            score, rsettings)
+        if sized <= 0:
+            return t(lang, "risk_skip", score=score)
+        usd = sized
+        resized = sized
     pos, err = manual_buy(cfg, pf, quote, usd)
     if err:
         return f"❌ {translate_error(err, lang)}"
@@ -606,6 +638,9 @@ def cmd_buy(cfg, state, user_id, parts, client=None, limiter=None, lang="fa"):
         t(lang, "sl_tp", sl=fmt_price(pos["stop_loss_price"]),
           tp=fmt_price(pos["take_profit_price"])),
         t(lang, "cash_balance", value=float(pf.get("balance_usd") or 0)),
+        *([t(lang, "risk_resized", usd=resized)] if resized else []),
+        *([t(lang, "chain_line", chain="BSC")]
+          if pos.get("chain") == "bsc" else []),
         "", t(lang, "practice_only"),
     ])
 
@@ -639,6 +674,9 @@ def cmd_sell(cfg, state, user_id, parts, client=None, limiter=None, lang="fa"):
     trade, err = manual_sell(cfg, pf, key, amount, quote["price_usd"])
     if err:
         return f"❌ {translate_error(err, lang)}"
+    copytrade.record_copy_close_trade(state, user_id, trade)
+    journal.attach_close_pnl(state, user_id, trade["mint"],
+                             trade["pnl_pct"])
     return "\n".join([
         t(lang, "sell_success", reason=reason_label(trade.get("reason"), lang)), "",
         t(lang, "sell_pnl", symbol=trade["symbol"], pnl=trade["pnl_usd"],
@@ -824,7 +862,7 @@ def broadcast_chats(cfg, state):
 
 
 def push_lang(cfg, state, user_id):
-    """Language for push notifications; the admin always Persian."""
+    """Language for push notifications; admin Mori always Persian."""
     if is_admin(cfg, user_id):
         return "fa"
     return get_user_language(state, user_id)
@@ -1179,7 +1217,7 @@ def cmd_report(cfg, state, user_id, sender_id=None, lang="fa",
                client=None, fetch_prices=True):
     admin = is_admin(cfg, sender_id if sender_id is not None else user_id)
     if admin:
-        lang = "fa"  # the admin always gets Persian
+        lang = "fa"  # admin Mori always gets Persian
     prices = {}
     if fetch_prices:
         prices, _liq = _fetch_prices(cfg, _open_mints(state), client)
@@ -1285,8 +1323,30 @@ def maybe_send_scheduled(cfg, state, tg, now=None):
         state["last_weekly_league_date"] = now_tehran.strftime("%Y-%m-%d")
         admin_id = admin_id_of(cfg)
         if notify_admin(cfg):
-            tg.send(int(admin_id), reportmod.build_weekly_league(
-                cfg, state, lang="fa", prices=live_prices(), now=now))
+            weekly = reportmod.build_weekly_league(
+                cfg, state, lang="fa", prices=live_prices(), now=now)
+            # + contest standings so far + admin journal summary
+            try:
+                rows = lb.rankings(state, "weekly",
+                                   viewer_uid=admin_id, limit=5)
+                if rows:
+                    weekly += "\n\n🏅 لیدربورد این هفته (تا اینجا):\n" + \
+                        "\n".join(
+                            f"{r['rank']}. {r['display_name']} "
+                            f"{r['pnl_pct']:+.2f}%" for r in rows)
+                js = journal.weekly_summary(state, admin_id)
+                if js["count"]:
+                    weekly += ("\n\n📓 ژورنال تو: "
+                               f"{js['count']} ترید، برد "
+                               f"{js['win_rate_pct'] or 0:.0f}٪، میانگین "
+                               f"{js['avg_pnl_pct'] or 0:+.2f}٪")
+                    if js.get("best_reason"):
+                        weekly += ("\n✅ بهترین دلیل: "
+                                   + t("fa", "journal_reason_"
+                                       + js["best_reason"]))
+            except Exception:
+                pass
+            tg.send(int(admin_id), weekly)
             sent.append((int(admin_id), "weekly"))
         save_state(state)
     return sent
@@ -1474,6 +1534,19 @@ def _record_cycle_hook(state, report):
     daily["closes"] = daily.get("closes", 0) + len(report.get("closed", []))
 
 
+def _record_close(state, uid, trade):
+    """Copy-trading daily-loss + journal PnL for any closed trade."""
+    try:
+        copytrade.record_copy_close_trade(state, uid, trade)
+    except Exception:
+        pass
+    try:
+        journal.attach_close_pnl(state, uid, trade.get("mint"),
+                                 trade.get("pnl_pct"))
+    except Exception:
+        pass
+
+
 def main():
     token = load_token()
     if not token:
@@ -1653,6 +1726,57 @@ def main():
                         show(text + "\n\n" + rest,
                                 smartcandidates_keyboard(pending, lang)
                                 if pending else kb)
+                elif data == "copytrade" or data.startswith(
+                        ("copy:", "risk:", "whale:", "grad:")):
+                    if data != "copytrade":
+                        bot_features.handle_copytrade_callback(
+                            cfg, state, chat_id, data, lang)
+                        save_state(state)
+                    text, markup = bot_features.copytrade_screen(
+                        cfg, state, chat_id, lang)
+                    show(text, markup)
+                elif data == "leaderboard" or data.startswith(
+                        "lb_period:"):
+                    period = (data.split(":", 1)[1]
+                              if data.startswith("lb_period:")
+                              else "weekly")
+                    text, markup = bot_features.leaderboard_screen(
+                        cfg, state, chat_id, lang, period)
+                    show(text, markup)
+                elif data == "lb_optin":
+                    state.setdefault("pending_lb_name", {})[
+                        str(chat_id)] = True
+                    save_state(state)
+                    show(t(lang, "lb_name_prompt"), kb)
+                elif data == "lb_optout":
+                    lb.set_opt_in(state, chat_id, opt_in=False)
+                    save_state(state)
+                    text, markup = bot_features.leaderboard_screen(
+                        cfg, state, chat_id, lang)
+                    show(t(lang, "lb_left") + "\n\n" + text, markup)
+                elif data == "lb_hide":
+                    entry = lb.get_entry(state, chat_id) or {}
+                    lb.set_opt_in(state, chat_id, opt_in=True,
+                                  hide=not entry.get("hide"))
+                    save_state(state)
+                    text, markup = bot_features.leaderboard_screen(
+                        cfg, state, chat_id, lang)
+                    show(text, markup)
+                elif data == "journal":
+                    text, markup = bot_features.journal_screen(
+                        state, chat_id, lang)
+                    show(text, markup)
+                elif data.startswith("jr:"):
+                    _p, reason, mint = data.split(":", 2)
+                    pf = get_user_portfolio(state, chat_id, cfg)
+                    pos = _find_position(pf, mint)
+                    symbol = (pos or {}).get("symbol", "?")
+                    journal.add_entry(
+                        state, chat_id, mint, symbol, "buy",
+                        reason=None if reason == "skip" else reason)
+                    save_state(state)
+                    show(t(lang, "journal_skipped" if reason == "skip"
+                           else "journal_saved"), kb)
                 elif data in ("rug_toggle", "daily_toggle"):
                     key = ("rug_auto_exit" if data == "rug_toggle"
                            else "daily_report")
@@ -1686,6 +1810,23 @@ def main():
             user_id = sender.get("id") or chat_id
             text = (msg.get("text") or "").strip()
             action = reply_action(text)
+            if chat_id and text and not text.startswith("/") and \
+                    (state.get("pending_lb_name") or {}).get(
+                        str(chat_id)):
+                _register_chat(state, chat_id)
+                lang = get_user_language(state, user_id,
+                                         sender.get("language_code"))
+                state["pending_lb_name"].pop(str(chat_id), None)
+                entry = lb.set_opt_in(state, chat_id, opt_in=True,
+                                      display_name=text)
+                save_state(state)
+                text2, markup = bot_features.leaderboard_screen(
+                    cfg, state, chat_id, lang)
+                tg.send(chat_id,
+                        t(lang, "lb_joined",
+                          name=entry.get("display_name", "?"))
+                        + "\n\n" + text2, markup)
+                continue
             if not chat_id or not (text.startswith("/") or action):
                 continue
             _register_chat(state, chat_id)
@@ -1773,8 +1914,18 @@ def main():
                 pf = get_user_portfolio(state, chat_id, cfg)
                 tg.send(chat_id, trades_text(pf, lang=lang), kb)
             elif cmd == "/buy":
+                _pf_b = get_user_portfolio(state, chat_id, cfg)
+                _pos_before = {p["mint"]
+                               for p in _pf_b.get("positions", [])}
                 tg.send(chat_id, cmd_buy(cfg, state, chat_id, parts,
                                          limiter=trade_limiter, lang=lang), kb)
+                _pf_a = get_user_portfolio(state, chat_id, cfg)
+                for _pos in _pf_a.get("positions", []):
+                    if _pos["mint"] not in _pos_before:
+                        _txt, _markup = bot_features.journal_prompt(
+                            _pos.get("symbol", "?"), _pos["mint"], lang)
+                        tg.send(chat_id, _txt, _markup)
+                save_state(state)
             elif cmd == "/sell":
                 _pf_before = get_user_portfolio(state, chat_id, cfg)
                 _trades_before = len(_pf_before.get("trades") or [])
@@ -1830,6 +1981,60 @@ def main():
                         lang, "alerts_status",
                         state=t(lang, "on" if state.get("alerts_on", True)
                                 else "off")), kb)
+            elif cmd in ("/copytrade", "/risk"):
+                text, markup = bot_features.copytrade_screen(
+                    cfg, state, chat_id, lang)
+                tg.send(chat_id, text, markup)
+            elif cmd == "/leaderboard":
+                text, markup = bot_features.leaderboard_screen(
+                    cfg, state, chat_id, lang)
+                tg.send(chat_id, text, markup)
+            elif cmd == "/journal":
+                text, markup = bot_features.journal_screen(
+                    state, chat_id, lang)
+                tg.send(chat_id, text, markup)
+            elif cmd == "/whale":
+                if arg in ("on", "off"):
+                    whale_alerts.set_whale_settings(
+                        state, chat_id, enabled=(arg == "on"), cfg=cfg)
+                    save_state(state)
+                    tg.send(chat_id, t(lang, "whale_enabled_msg"
+                                       if arg == "on"
+                                       else "whale_disabled_msg"), kb)
+                elif arg:
+                    try:
+                        thr = float(arg)
+                    except ValueError:
+                        tg.send(chat_id, t(lang, "whale_usage"), kb)
+                    else:
+                        _s, err = whale_alerts.set_whale_settings(
+                            state, chat_id, threshold_usd=thr, cfg=cfg)
+                        save_state(state)
+                        tg.send(chat_id, t(lang, "whale_threshold_set",
+                                           threshold=thr)
+                                if not err else t(lang, "whale_usage"),
+                                kb)
+                else:
+                    ws = whale_alerts.get_whale_settings(
+                        state, chat_id, cfg)
+                    tg.send(chat_id, t(
+                        lang, "whale_status",
+                        state=t(lang, "on" if ws["enabled"] else "off"),
+                        threshold=ws["threshold_usd"]), kb)
+            elif cmd == "/grad":
+                if arg in ("on", "off"):
+                    graduation.set_graduation_enabled(
+                        state, chat_id, arg == "on")
+                    save_state(state)
+                    tg.send(chat_id, t(lang, "grad_enabled_msg"
+                                       if arg == "on"
+                                       else "grad_disabled_msg"), kb)
+                else:
+                    tg.send(chat_id, t(
+                        lang, "grad_status",
+                        state=t(lang, "on" if graduation
+                                .graduation_enabled(state, chat_id)
+                                else "off")), kb)
             else:
                 tg.send(chat_id, t(lang, "unknown_command"), kb)
 
@@ -1853,9 +2058,65 @@ def main():
                     for chat_id in broadcast_chats(cfg, state):
                         send_alert(tg, chat_id, pos, cand,
                                    push_lang(cfg, state, chat_id))
+            # auto signal channel (disabled until Mori configures a
+            # channel; primary instance only via config) + BSC scan
+            # (alert/panel only — BSC paper buys are manual /buy 0x…,
+            # auto engine stays Solana until safety data exists).
+            try:
+                _panel_base = PANEL_URL[:-len("/app")] \
+                    if PANEL_URL.endswith("/app") else PANEL_URL
+                _bot_user = (me.get("result") or {}).get("username", "")
+                for cand in report.get("candidates", []):
+                    if cand.get("error") or not cand.get("passed"):
+                        continue
+                    post = signal_channel.decide_signal(
+                        cfg, state, cand,
+                        bot_url=(f"https://t.me/{_bot_user}"
+                                 if _bot_user else None),
+                        token_url=(f"{_panel_base}/token?mint="
+                                   f"{cand['mint']}&chain=solana"
+                                   if _panel_base else None))
+                    if post is None:
+                        continue
+                    result = tg.send(post["channel_id"], post["text"],
+                                     post["reply_markup"])
+                    if result and result.get("ok"):
+                        signal_channel.mark_posted(state, cand)
+                        save_state(state)
+            except Exception as exc:
+                print(f"signal channel error: {exc}")
+            try:
+                if bsc_scanner.chains_enabled(cfg).get("bsc"):
+                    for cand in bsc_scanner.scan_bsc_once(cfg, state):
+                        if cand.get("error") or not cand.get("passed"):
+                            continue
+                        state.setdefault("recent_alerts", []).append({
+                            "name": cand.get("name"),
+                            "symbol": cand.get("symbol"),
+                            "mint": cand.get("mint"), "chain": "bsc",
+                            "price_usd": cand.get("price_usd"),
+                            "liquidity_usd": cand.get("liquidity_usd"),
+                            "volume_5m_usd": cand.get("volume_5m_usd"),
+                            "market_cap_usd": cand.get("market_cap_usd"),
+                            "radar_score": cand.get("radar_score"),
+                            "radar_band_fa": cand.get("radar_band_fa"),
+                            "source": cand.get("source"),
+                            "time": time.strftime(
+                                "%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        })
+                        if state.get("alerts_on", True):
+                            for chat_id in broadcast_chats(cfg, state):
+                                tg.send(chat_id,
+                                        bot_features.bsc_alert_text(
+                                            cand, push_lang(
+                                                cfg, state, chat_id)))
+                    save_state(state)
+            except Exception as exc:
+                print(f"bsc scan error: {exc}")
             # closed trades incl. trailing_stop / rug_guard reasons:
             # closed_text localizes the reason via i18n reason labels.
             for trade in report.get("closed", []):
+                _record_close(state, admin_id_of(cfg), trade)
                 for chat_id in broadcast_chats(cfg, state):
                     tg.send(chat_id, closed_text(
                         trade, push_lang(cfg, state, chat_id)))
@@ -1867,6 +2128,7 @@ def main():
                 closed_by_user = update_user_portfolios(cfg, state)
                 for uid, closed in closed_by_user.items():
                     for trade in closed:
+                        _record_close(state, uid, trade)
                         try:
                             tg.send(int(uid), closed_text(
                                 trade, push_lang(cfg, state, uid)))
@@ -1890,6 +2152,8 @@ def main():
                     except Exception:
                         pass
                     trade = event.get("trade")
+                    if trade:
+                        _record_close(state, event["user_id"], trade)
                     if trade and event.get("kind") in (
                             "limit_filled", "rug_exit"):
                         pf = get_user_portfolio(
@@ -1933,6 +2197,47 @@ def main():
                         for chat_id in recipients:
                             tg.send(chat_id, format_cluster_alert(
                                 cluster, push_lang(cfg, state, chat_id)))
+                        # virtual copy-trading (opt-in per user,
+                        # default off; risk caps inside copytrade)
+                        if cfg.get("copytrade", {}).get("enabled", True):
+                            for order in copytrade.evaluate_signal(
+                                    state, cluster):
+                                uid = order["user_id"]
+                                pf = get_user_portfolio(state, uid, cfg)
+                                quote = {
+                                    "mint": order["mint"],
+                                    "price_usd": order["price"],
+                                    "name": order["name"],
+                                    "symbol": order["symbol"],
+                                    "radar_score": order["radar_score"],
+                                    "liquidity_usd": (
+                                        cluster["buys"][0].get(
+                                            "liquidity_usd")
+                                        if cluster.get("buys") else None),
+                                    "chain": "solana"}
+                                pos, err = manual_buy(
+                                    cfg, pf, quote, order["usd"])
+                                if err:
+                                    print(f"copy-trade skip {uid} "
+                                          f"{order['symbol']}: {err}")
+                                    continue
+                                copytrade.apply_copy_tag(pos, order)
+                                copytrade.record_copy_open(
+                                    state, uid, order["mint"],
+                                    pos["size_usd"], price=order["price"],
+                                    symbol=order["symbol"],
+                                    wallets=order["wallets"])
+                                try:
+                                    tg.send(int(uid), t(
+                                        push_lang(cfg, state, uid),
+                                        "copy_opened",
+                                        symbol=order["symbol"],
+                                        usd=pos["size_usd"],
+                                        count=order["wallet_count"],
+                                        score=order["radar_score"]))
+                                except Exception:
+                                    pass
+                            save_state(state)
                     if sm.get("buys"):
                         save_state(state)
             except Exception as exc:
@@ -1951,6 +2256,67 @@ def main():
                     save_state(state)
             except Exception as exc:
                 print(f"smart discovery error: {exc}")
+        # whale-buy + graduation alerts (interval-guarded in modules)
+        try:
+            whale = whale_alerts.check_whale_alerts(cfg, state)
+            for err in whale.get("errors", []):
+                print(f"whale: {err}")
+            for alert in whale.get("alerts", []):
+                if (str(alert["user_id"]) == str(admin_id_of(cfg))
+                        and not notify_admin(cfg)):
+                    continue
+                try:
+                    tg.send(int(alert["user_id"]),
+                            whale_alerts.format_whale_alert(
+                                alert, push_lang(cfg, state,
+                                                 alert["user_id"])))
+                except Exception:
+                    pass
+            if whale.get("alerts") or whale.get("pools_checked"):
+                save_state(state)
+        except Exception as exc:
+            print(f"whale poll error: {exc}")
+        try:
+            grad = graduation.check_graduations(cfg, state)
+            for err in grad.get("errors", []):
+                print(f"graduation: {err}")
+            for alert in grad.get("alerts", []):
+                recipients = {int(u) for u in alert["user_ids"]}
+                if alert["broadcast"] and state.get("alerts_on", True):
+                    recipients.update(
+                        int(c) for c in broadcast_chats(cfg, state)
+                        if graduation.graduation_enabled(state, c))
+                for chat_id in recipients:
+                    try:
+                        tg.send(chat_id,
+                                graduation.format_graduation_alert(
+                                    alert, push_lang(cfg, state,
+                                                     chat_id)))
+                    except Exception:
+                        pass
+            if grad.get("alerts") or grad.get("mints_checked"):
+                save_state(state)
+        except Exception as exc:
+            print(f"graduation poll error: {exc}")
+        # weekly contest rollover (Mondays 00:00 Tehran, cheap no-op)
+        try:
+            res = lb.maybe_rollover(state)
+            if res.get("rolled") or res.get("initialized"):
+                save_state(state)
+            winner = res.get("winner")
+            if winner:
+                winners = (state.get("contest") or {}).get(
+                    "winners") or []
+                if winners and winners[-1].get("uid"):
+                    wuid = winners[-1]["uid"]
+                    try:
+                        tg.send(int(wuid), t(
+                            push_lang(cfg, state, wuid), "contest_won",
+                            pnl=float(winner.get("pnl_pct") or 0)))
+                    except Exception:
+                        pass
+        except Exception as exc:
+            print(f"contest rollover error: {exc}")
         # scheduled daily report / Friday league card (guarded in state)
         try:
             maybe_send_scheduled(cfg, state, tg)
