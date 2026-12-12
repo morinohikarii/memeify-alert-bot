@@ -573,3 +573,57 @@ Config `"mode": "meme"` (default) = memecoins/shitcoins (pump.fun + BSC, rug rad
 - **🔍 Analysis**: rule-based technical summary (trend, RSI, MACD, Bollinger, volume, support/resistance, bullish/bearish/neutral bias with confidence) plus an analysis image card; in the bot, chart/token page and mini-app. Not a prediction or financial advice.
 - **🧠 Signal builder**: custom rules up to 3 conditions (RSI, EMA/MACD cross, Bollinger, price move, volume spike) with AND/OR and alert or paper buy/sell actions; presets in the bot, full builder in the panel. Max 10 rules.
 - **🧪 Backtest**: run a rule/preset over historical candles — trades, win rate, PnL, max drawdown. Past results do not guarantee the future.
+
+## 🤖 تحلیل هوش مصنوعی (AI analysis)
+
+دکمه‌ی **«🤖 تحلیل هوش مصنوعی»** در منوی اصلی + دستور `/aianalysis [نماد|mint]`
+(بدون آرگومان: انتخاب کوین؛ در حالت کوین‌های اصلی مثل `/aianalysis BTC`، در
+حالت میم‌کوین با mint یا نماد کوین‌های اخیر). بات اول اسنپ‌شات اندیکاتورها را
+خودش حساب می‌کند (قیمت، تغییر ۲۴ساعته، RSI، MACD، روند EMA، موقعیت بولینگر،
+حمایت/مقاومت، حجم و برای میم‌کوین امتیاز رادار راگ و نقدینگی) و همان داده را
+به یک مدل زبانی می‌دهد تا به زبان کاربر (فارسی/انگلیسی/روسی/چینی) جمع‌بندی
+کوتاه بدهد: سوگیری، سطح‌های مهم، ریسک‌ها. سقف **۵ تحلیل در روز برای هر
+کاربر**، کش **۱۵ دقیقه‌ای** برای هر کوین+زبان (کش سهمیه کم نمی‌کند)، تایم‌اوت
+~۳۰ ثانیه و خطای محلی‌شده اگر سرویس جواب ندهد (سهمیه برگردانده می‌شود).
+هشدار «تمرینی/پول مجازی، توصیه‌ی مالی نیست» را خود بات به انتها اضافه می‌کند.
+
+**راه‌اندازی کلید (رایگان، Gemini):**
+1. به [aistudio.google.com](https://aistudio.google.com) برو و با حساب گوگل وارد شو.
+2. **Get API key** ← **Create API key** (پروژه‌ی تازه یا موجود) و کلید را کپی کن.
+3. کلید را فقط در فایل `ai_key.txt` کنار `bot.py` روی سرور بگذار (هر نمونه
+   فایل خودش را دارد) و `chmod 600 ai_key.txt` بزن. کلید هرگز در چت، گیت یا
+   `config.json` نمی‌آید. تا وقتی فایل نباشد دکمه پیام «به‌زودی فعال می‌شه»
+   می‌دهد و هیچ‌چیز خراب نمی‌شود.
+
+تنظیمات `config.json → ai`: `provider` (`gemini` پیش‌فرض با مدل رایگان
+`gemini-2.0-flash`، یا `openai` برای هر اندپوینت سازگار با OpenAI)، `model`،
+`base_url`، `key_file`، `daily_limit`، `cache_minutes`، `timeout_seconds` و
+`fallback` اختیاری (`{provider, base_url, model, key_file}`) که اگر ارائه‌دهنده‌ی
+اصلی کلید نداشت یا خطا داد امتحان می‌شود.
+
+## 🤖 AI analysis
+
+**«🤖 AI analysis»** glass button in the main menu + `/aianalysis [symbol|mint]`
+command (no argument = coin picker; majors mode e.g. `/aianalysis BTC`, meme
+mode by mint or a recent coin's symbol). The bot first computes an indicator
+snapshot itself (price, 24h change, RSI, MACD, EMA trend, Bollinger position,
+support/resistance, volume, plus rug-radar score and liquidity for memecoins)
+and sends only that data to an LLM for a concise reading in the user's
+language (fa/en/ru/zh): bias, key levels, risks. **5 analyses/day/user**,
+**15-minute cache** per coin+language (cache hits are free), ~30s timeout,
+localized error if the service fails (quota refunded). The bot itself appends
+the practice/virtual-money, not-financial-advice disclaimer.
+
+**Key setup (free, Gemini):**
+1. Go to [aistudio.google.com](https://aistudio.google.com) and sign in with Google.
+2. **Get API key** → **Create API key** (new or existing project), copy the key.
+3. Put it only in `ai_key.txt` next to `bot.py` on the server (one per
+   instance) with `chmod 600 ai_key.txt`. Never in chat, git or `config.json`.
+   Until the file exists the button replies "coming soon" and nothing breaks.
+
+Config `config.json → ai`: `provider` (`gemini` default with the free
+`gemini-2.0-flash` model, or `openai` for any OpenAI-compatible endpoint),
+`model`, `base_url`, `key_file`, `daily_limit`, `cache_minutes`,
+`timeout_seconds`, and an optional `fallback`
+(`{provider, base_url, model, key_file}`) tried when the primary has no key
+or its call fails.
