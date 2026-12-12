@@ -107,11 +107,57 @@ def load_token():
     return token or None
 
 
+# ------------------------------------------------- button styles ----
+# Bot API 9.4+ button "style": "primary" (blue), "success" (green),
+# "danger" (red) on inline AND reply-keyboard buttons, no Premium
+# needed. If an older API server ever rejects a request that carries
+# a style, the style fields are stripped and the request is retried
+# once (see Telegram.call), so a style can never break delivery.
+
+def _has_style(obj):
+    if isinstance(obj, dict):
+        return "style" in obj or any(_has_style(v) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return any(_has_style(v) for v in obj)
+    return False
+
+
+def _strip_styles(obj):
+    """Deep copy of a payload/markup with every button style removed."""
+    if isinstance(obj, dict):
+        return {k: _strip_styles(v) for k, v in obj.items()
+                if k != "style"}
+    if isinstance(obj, (list, tuple)):
+        return [_strip_styles(v) for v in obj]
+    return obj
+
+
+# Rejections that have nothing to do with button style: retrying
+# without style would only repeat the same failure (and for
+# "not modified" would be pure noise), so they never trigger it.
+_STYLE_KEEP_ERRORS = (
+    "message is not modified", "message to edit not found",
+    "message can't be edited", "message to delete not found",
+    "message_id_invalid", "message identifier is not specified",
+    "chat not found", "bot was blocked", "user is deactivated",
+    "bot can't initiate conversation",
+)
+
+
+def _style_rejected(description):
+    desc = str(description or "").lower()
+    if any(keep in desc for keep in _STYLE_KEEP_ERRORS):
+        return False
+    return any(word in desc for word in (
+        "style", "can't parse", "cannot parse", "parse reply markup",
+        "unknown field", "unsupported", "bad request"))
+
+
 class Telegram:
     def __init__(self, token):
         self.base = f"https://api.telegram.org/bot{token}"
 
-    def call(self, method, payload=None):
+    def _raw_call(self, method, payload=None):
         data = None
         headers = {"Content-Type": "application/json"}
         if payload is not None:
@@ -128,6 +174,16 @@ class Telegram:
         except Exception as exc:  # network down etc.
             return {"ok": False, "description": str(exc)}
 
+    def call(self, method, payload=None):
+        result = self._raw_call(method, payload)
+        if payload and not result.get("ok") and _has_style(payload) \
+                and _style_rejected(result.get("description")):
+            print(f"style fallback: {method} rejected "
+                  f"({result.get('description')}); "
+                  "retrying once without button style")
+            result = self._raw_call(method, _strip_styles(payload))
+        return result
+
     def get_updates(self, offset=None, timeout=30):
         payload = {"timeout": timeout}
         if offset is not None:
@@ -143,6 +199,76 @@ class Telegram:
     def answer_callback(self, callback_id, text=""):
         return self.call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
 
+    # ------------------------------------------- edit-in-place nav ----
+    def edit_text(self, chat_id, message_id, text, reply_markup=None):
+        payload = {"chat_id": chat_id, "message_id": message_id,
+                   "text": text}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        return self.call("editMessageText", payload)
+
+    def edit_caption(self, chat_id, message_id, caption,
+                     reply_markup=None):
+        payload = {"chat_id": chat_id, "message_id": message_id,
+                   "caption": caption[:1024]}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        return self.call("editMessageCaption", payload)
+
+    def edit_markup(self, chat_id, message_id, reply_markup):
+        return self.call("editMessageReplyMarkup", {
+            "chat_id": chat_id, "message_id": message_id,
+            "reply_markup": reply_markup})
+
+    def delete(self, chat_id, message_id):
+        return self.call("deleteMessage", {"chat_id": chat_id,
+                                           "message_id": message_id})
+
+    def try_delete(self, chat_id, message_id):
+        """Best-effort delete (e.g. the user's bottom-menu press);
+        any failure is ignored, never raised."""
+        try:
+            return self.delete(chat_id, message_id)
+        except Exception:
+            return {"ok": False, "description": "delete failed"}
+
+    def show(self, chat_id, text, reply_markup=None, edit_message=None):
+        """Menu navigation: edit the tapped message in place when
+        possible, else send a fresh one. ``edit_message`` is the
+        callback query's message dict (or None for a plain send).
+
+        Photo/caption messages are caption-edited (only when the new
+        text fits a caption); a reply keyboard can never ride an
+        edit, so that always sends. "message is not modified" counts
+        as success (no duplicate); any other edit failure (too old,
+        deleted, can't edit) falls back to sending new. Never raises.
+        """
+        if isinstance(edit_message, dict) \
+                and edit_message.get("message_id") \
+                and not (reply_markup and "keyboard" in reply_markup):
+            message_id = edit_message["message_id"]
+            result = None
+            try:
+                if any(edit_message.get(k) for k in
+                       ("photo", "document", "animation", "video")):
+                    if len(text) <= 1024:
+                        result = self.edit_caption(
+                            chat_id, message_id, text, reply_markup)
+                elif reply_markup and text == edit_message.get("text"):
+                    result = self.edit_markup(chat_id, message_id,
+                                              reply_markup)
+                else:
+                    result = self.edit_text(chat_id, message_id, text,
+                                            reply_markup)
+            except Exception:
+                result = None
+            if result and result.get("ok"):
+                return result
+            desc = str((result or {}).get("description") or "").lower()
+            if "message is not modified" in desc:
+                return result
+        return self.send(chat_id, text, reply_markup)
+
     def send_photo_url(self, chat_id, photo_url, caption=None,
                        reply_markup=None):
         """sendPhoto by URL (Telegram fetches it)."""
@@ -154,52 +280,82 @@ class Telegram:
         return self.call("sendPhoto", payload)
 
     def send_photo(self, chat_id, png_bytes, caption=None, reply_markup=None):
-        """sendPhoto with a stdlib multipart/form-data body."""
-        boundary = "----memeify" + str(int(time.time() * 1000))
-        parts = []
+        """sendPhoto with a stdlib multipart/form-data body. Same
+        style fallback as call(): a style rejection retries once
+        with the styles stripped."""
+        def attempt(markup):
+            boundary = "----memeify" + str(int(time.time() * 1000))
+            parts = []
 
-        def field(name, value):
+            def field(name, value):
+                parts.append(
+                    f"--{boundary}\r\nContent-Disposition: form-data; "
+                    f'name="{name}"\r\n\r\n{value}\r\n'.encode("utf-8"))
+
+            field("chat_id", str(chat_id))
+            if caption:
+                field("caption", caption[:1024])
+            if markup:
+                field("reply_markup", json.dumps(markup))
             parts.append(
                 f"--{boundary}\r\nContent-Disposition: form-data; "
-                f'name="{name}"\r\n\r\n{value}\r\n'.encode("utf-8"))
-
-        field("chat_id", str(chat_id))
-        if caption:
-            field("caption", caption[:1024])
-        if reply_markup:
-            field("reply_markup", json.dumps(reply_markup))
-        parts.append(
-            f"--{boundary}\r\nContent-Disposition: form-data; "
-            'name="photo"; filename="pnl-card.png"\r\n'
-            "Content-Type: image/png\r\n\r\n".encode("utf-8"))
-        parts.append(png_bytes)
-        parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
-        req = urllib.request.Request(
-            self.base + "/sendPhoto", data=b"".join(parts),
-            headers={"Content-Type":
-                     f"multipart/form-data; boundary={boundary}"})
-        try:
-            with urllib.request.urlopen(req, timeout=35) as resp:
-                return json.load(resp)
-        except urllib.error.HTTPError as exc:
+                'name="photo"; filename="pnl-card.png"\r\n'
+                "Content-Type: image/png\r\n\r\n".encode("utf-8"))
+            parts.append(png_bytes)
+            parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+            req = urllib.request.Request(
+                self.base + "/sendPhoto", data=b"".join(parts),
+                headers={"Content-Type":
+                         f"multipart/form-data; boundary={boundary}"})
             try:
-                return json.load(exc)
-            except Exception:
-                return {"ok": False, "description": f"HTTP {exc.code}"}
-        except Exception as exc:
-            return {"ok": False, "description": str(exc)}
+                with urllib.request.urlopen(req, timeout=35) as resp:
+                    return json.load(resp)
+            except urllib.error.HTTPError as exc:
+                try:
+                    return json.load(exc)
+                except Exception:
+                    return {"ok": False,
+                            "description": f"HTTP {exc.code}"}
+            except Exception as exc:
+                return {"ok": False, "description": str(exc)}
+
+        result = attempt(reply_markup)
+        if reply_markup and not result.get("ok") \
+                and _has_style(reply_markup) \
+                and _style_rejected(result.get("description")):
+            print(f"style fallback: sendPhoto rejected "
+                  f"({result.get('description')}); "
+                  "retrying once without button style")
+            result = attempt(_strip_styles(reply_markup))
+        return result
 
 
 # ------------------------------------------------------------ keyboards ----
 
+def _toggle_btn(text, callback_data, on, danger_when_off=True):
+    """State-coloured toggle: green while on; red while off only
+    where off means unprotected/unalerted (alerts, rug guard) —
+    the daily report stays neutral when off."""
+    btn = {"text": text, "callback_data": callback_data}
+    if on:
+        btn["style"] = "success"
+    elif danger_when_off:
+        btn["style"] = "danger"
+    return btn
+
+
 def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False):
+    # Colour scheme (Bot API 9.4 styles, tasteful, not everything):
+    # primary = main CTA (panel/mini-app, portfolio); toggles carry
+    # their state colour; plain navigation stays uncoloured.
     toggle = t(lang, "btn_alerts_on" if alerts_on else "btn_alerts_off")
     rows = []
     if PANEL_URL:
         rows.append([{"text": t(lang, "btn_panel"),
-                      "web_app": {"url": PANEL_URL}}])
+                      "web_app": {"url": PANEL_URL}, "style": "primary"}])
     return {"inline_keyboard": rows + [
-        [{"text": t(lang, "btn_portfolio"), "callback_data": "portfolio"},
+        [{"text": t(lang, "btn_portfolio"), "callback_data": "portfolio",
+          "style": "primary"},
          {"text": t(lang, "btn_trades"), "callback_data": "trades"}],
         [{"text": t(lang, "btn_filters"), "callback_data": "filters"},
          {"text": t(lang, "btn_watch"), "callback_data": "watch"}],
@@ -209,11 +365,12 @@ def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False):
          {"text": t(lang, "btn_pnlcard"), "callback_data": "pnlcard"}],
         [{"text": t(lang, "btn_limits"), "callback_data": "limits"},
          {"text": t(lang, "btn_palerts"), "callback_data": "palerts"}],
-        [{"text": t(lang, "btn_rug_on" if rug_on else "btn_rug_off"),
-          "callback_data": "rug_toggle"}],
-        [{"text": t(lang, "btn_daily_on" if daily_on else "btn_daily_off"),
-          "callback_data": "daily_toggle"}],
-        [{"text": toggle, "callback_data": "alerts_toggle"}],
+        [_toggle_btn(t(lang, "btn_rug_on" if rug_on else "btn_rug_off"),
+                     "rug_toggle", rug_on)],
+        [_toggle_btn(t(lang, "btn_daily_on" if daily_on
+                       else "btn_daily_off"),
+                     "daily_toggle", daily_on, danger_when_off=False)],
+        [_toggle_btn(toggle, "alerts_toggle", alerts_on)],
         [{"text": t(lang, "btn_language"), "callback_data": "language"}],
     ]}
 
@@ -263,21 +420,27 @@ def portfolio_keyboard(pf, lang="fa"):
     for pos in (pf or {}).get("positions", []) or []:
         rows.append([{"text": f"{t(lang, 'btn_rules')} {pos.get('symbol') or '?'}",
                       "callback_data": f"rules:{pos.get('mint')}"}])
-    rows.append([{"text": t(lang, "btn_pnlcard"), "callback_data": "pnlcard"},
-                 {"text": t(lang, "btn_back_portfolio"),
+    rows.append([{"text": t(lang, "btn_pnlcard"), "callback_data": "pnlcard",
+                  "style": "primary"},
+                 {"text": t(lang, "btn_back_menu"),
                   "callback_data": "start_menu"}])
     return {"inline_keyboard": rows}
 
 
 def rules_keyboard(mint, lang="fa"):
     """Preset SL / TP / trailing choices for one position."""
-    def btn(label, kind, value):
-        return {"text": label, "callback_data": f"rule:{mint}:{kind}:{value}"}
+    def btn(label, kind, value, style=None):
+        button = {"text": label,
+                  "callback_data": f"rule:{mint}:{kind}:{value}"}
+        if style:
+            button["style"] = style
+        return button
     return {"inline_keyboard": [
-        [btn("SL -5%", "sl", -5), btn("SL -8%", "sl", -8),
-         btn("SL -15%", "sl", -15)],
-        [btn("TP +25%", "tp", 25), btn("TP +50%", "tp", 50),
-         btn("TP +100%", "tp", 100)],
+        [btn("SL -5%", "sl", -5, "danger"), btn("SL -8%", "sl", -8, "danger"),
+         btn("SL -15%", "sl", -15, "danger")],
+        [btn("TP +25%", "tp", 25, "success"),
+         btn("TP +50%", "tp", 50, "success"),
+         btn("TP +100%", "tp", 100, "success")],
         [btn(t(lang, "btn_trailing_off"), "trailing", 0),
          btn("Trailing 5%", "trailing", 5),
          btn("Trailing 10%", "trailing", 10)],
@@ -288,9 +451,10 @@ def rules_keyboard(mint, lang="fa"):
 def limits_keyboard(order_list, lang="fa"):
     rows = [[{"text": f"{t(lang, 'btn_cancel_order')} "
                       f"{o.get('symbol') or '?'} ({o.get('id')})",
-              "callback_data": f"limit_cancel:{o.get('id')}"}]
+              "callback_data": f"limit_cancel:{o.get('id')}",
+              "style": "danger"}]
             for o in order_list or []]
-    rows.append([{"text": t(lang, "btn_back_portfolio"),
+    rows.append([{"text": t(lang, "btn_back_menu"),
                   "callback_data": "start_menu"}])
     return {"inline_keyboard": rows}
 
@@ -298,20 +462,23 @@ def limits_keyboard(order_list, lang="fa"):
 def palerts_keyboard(alert_list, lang="fa"):
     rows = [[{"text": f"{t(lang, 'btn_delete_alert')} "
                       f"{a.get('symbol') or '?'} ({a.get('id')})",
-              "callback_data": f"palert_del:{a.get('id')}"}]
+              "callback_data": f"palert_del:{a.get('id')}",
+              "style": "danger"}]
             for a in alert_list or []]
-    rows.append([{"text": t(lang, "btn_back_portfolio"),
+    rows.append([{"text": t(lang, "btn_back_menu"),
                   "callback_data": "start_menu"}])
     return {"inline_keyboard": rows}
 
 
-def language_keyboard():
-    """Glass-button language picker (callback data is language-only)."""
+def language_keyboard(lang="fa"):
+    """Glass-button language picker (callback data is language-only)
+    plus a back-to-menu row, since navigation now edits in place."""
     return {"inline_keyboard": [
         [{"text": LANGUAGE_NAMES["fa"], "callback_data": "lang:fa"},
          {"text": LANGUAGE_NAMES["en"], "callback_data": "lang:en"}],
         [{"text": LANGUAGE_NAMES["ru"], "callback_data": "lang:ru"},
          {"text": LANGUAGE_NAMES["zh"], "callback_data": "lang:zh"}],
+        [{"text": t(lang, "btn_back_menu"), "callback_data": "start_menu"}],
     ]}
 
 
@@ -328,7 +495,8 @@ REPLY_ACTIONS = ("menu",)
 def reply_keyboard(lang="fa"):
     """ReplyKeyboardMarkup with a single plain-text «🚩 منوی اصلی»
     button. Never a web_app button — its press is handled as /start."""
-    return {"keyboard": [[{"text": t(lang, "rk_menu")}]],
+    return {"keyboard": [[{"text": t(lang, "rk_menu"),
+                            "style": "primary"}]],
             "resize_keyboard": True, "is_persistent": True}
 
 
@@ -1159,11 +1327,13 @@ def smartcandidates_keyboard(pending, lang="fa"):
         rows.append([
             {"text": f"{t(lang, 'disc_approve_btn')} {short}… "
                      f"({int(cand.get('score') or 0)})",
-             "callback_data": f"disc_ok:{cand.get('address')}"},
+             "callback_data": f"disc_ok:{cand.get('address')}",
+             "style": "success"},
             {"text": f"{t(lang, 'disc_reject_btn')} {short}…",
-             "callback_data": f"disc_no:{cand.get('address')}"},
+             "callback_data": f"disc_no:{cand.get('address')}",
+             "style": "danger"},
         ])
-    rows.append([{"text": t(lang, "btn_back_portfolio"),
+    rows.append([{"text": t(lang, "btn_back_menu"),
                   "callback_data": "start_menu"}])
     return {"inline_keyboard": rows}
 
@@ -1289,7 +1459,8 @@ def main():
             msg = upd.get("message") or {}
             cb = upd.get("callback_query") or {}
             if cb:
-                chat_id = (cb.get("message") or {}).get("chat", {}).get("id")
+                cb_msg = cb.get("message") or {}
+                chat_id = cb_msg.get("chat", {}).get("id")
                 sender = cb.get("from") or {}
                 user_id = sender.get("id") or chat_id
                 data = cb.get("data", "")
@@ -1300,20 +1471,30 @@ def main():
                 lang = get_user_language(state, user_id,
                                          sender.get("language_code"))
                 kb = kb_for(cfg, state, chat_id, lang)
+
+                def show(text, markup=None):
+                    # Menu navigation edits the tapped message in
+                    # place (fallback: fresh send). Alerts, trade
+                    # receipts and the PnL photo stay new messages.
+                    return tg.show(chat_id, text, markup,
+                                   edit_message=cb_msg)
                 if data == "language":
-                    tg.send(chat_id, t(lang, "language_prompt"),
-                            language_keyboard())
+                    show(t(lang, "language_prompt"),
+                            language_keyboard(lang))
                 elif data.startswith("lang:"):
                     lang = set_user_language(state, user_id,
                                              data.split(":", 1)[1])
                     save_state(state)
-                    tg.send(chat_id, t(lang, "language_set"),
+                    show(t(lang, "language_set") + "\n\n"
+                         + start_text(lang),
+                         kb_for(cfg, state, chat_id, lang))
+                    tg.send(chat_id, t(lang, "rk_hint"),
                             reply_keyboard(lang))
                 elif data == "start_menu":
-                    tg.send(chat_id, start_text(lang), kb)
+                    show(start_text(lang), kb)
                 elif data == "portfolio":
                     pf = get_user_portfolio(state, chat_id, cfg)
-                    tg.send(chat_id, portfolio_text(cfg, pf, lang),
+                    show(portfolio_text(cfg, pf, lang),
                             portfolio_keyboard(pf, lang)
                             if pf.get("positions") else kb)
                 elif data.startswith("rules:"):
@@ -1321,21 +1502,21 @@ def main():
                     pf = get_user_portfolio(state, chat_id, cfg)
                     pos = _find_position(pf, mint)
                     if pos is None:
-                        tg.send(chat_id, t(lang, "not_owned"), kb)
+                        show(t(lang, "not_owned"), kb)
                     else:
-                        tg.send(chat_id, t(
+                        show(t(
                             lang, "rules_choose", symbol=pos.get("symbol"),
                             line=rules_line(pos, cfg, lang)),
                             rules_keyboard(mint, lang))
                 elif data.startswith("rule:"):
                     _p, mint, kind, value = data.split(":")
-                    tg.send(chat_id, apply_rule_preset(
+                    show(apply_rule_preset(
                         cfg, state, chat_id, mint, kind, value, lang),
                         rules_keyboard(mint, lang))
                     save_state(state)
                 elif data == "limits":
                     text, order_list = limits_text(cfg, state, chat_id, lang)
-                    tg.send(chat_id, text,
+                    show(text,
                             limits_keyboard(order_list, lang)
                             if order_list else kb)
                 elif data.startswith("limit_cancel:"):
@@ -1344,14 +1525,14 @@ def main():
                         pf, data.split(":", 1)[1])
                     save_state(state)
                     text, order_list = limits_text(cfg, state, chat_id, lang)
-                    tg.send(chat_id, t(lang, "limit_cancelled" if ok
+                    show(t(lang, "limit_cancelled" if ok
                                        else "limit_cancel_fail")
                             + "\n\n" + text,
                             limits_keyboard(order_list, lang)
                             if order_list else kb)
                 elif data == "palerts":
                     text, alert_list = palerts_text(cfg, state, chat_id, lang)
-                    tg.send(chat_id, text,
+                    show(text,
                             palerts_keyboard(alert_list, lang)
                             if alert_list else kb)
                 elif data.startswith("palert_del:"):
@@ -1360,23 +1541,23 @@ def main():
                         pf, data.split(":", 1)[1])
                     save_state(state)
                     text, alert_list = palerts_text(cfg, state, chat_id, lang)
-                    tg.send(chat_id, t(lang, "palert_deleted" if ok
+                    show(t(lang, "palert_deleted" if ok
                                        else "palert_delete_fail")
                             + "\n\n" + text,
                             palerts_keyboard(alert_list, lang)
                             if alert_list else kb)
                 elif data == "report":
-                    tg.send(chat_id, cmd_report(cfg, state, chat_id,
+                    show(cmd_report(cfg, state, chat_id,
                                                 user_id, lang), kb)
                 elif data == "pnlcard":
                     png, caption = pnlcard_payload(cfg, state, chat_id, lang)
                     if png is None:
-                        tg.send(chat_id, caption, kb)
+                        show(caption, kb)
                     else:
                         tg.send_photo(chat_id, png, caption, kb)
                 elif data.startswith(("disc_ok:", "disc_no:")):
                     if not is_admin(cfg, user_id):
-                        tg.send(chat_id, t(lang, "smart_admin_only"), kb)
+                        show(t(lang, "smart_admin_only"), kb)
                     else:
                         address = data.split(":", 1)[1]
                         if data.startswith("disc_ok:"):
@@ -1394,7 +1575,7 @@ def main():
                         save_state(state)
                         rest, pending = smartcandidates_text(
                             cfg, state, user_id, lang=lang)
-                        tg.send(chat_id, text + "\n\n" + rest,
+                        show(text + "\n\n" + rest,
                                 smartcandidates_keyboard(pending, lang)
                                 if pending else kb)
                 elif data in ("rug_toggle", "daily_toggle"):
@@ -1403,26 +1584,25 @@ def main():
                     _value, text = toggle_setting(cfg, state, chat_id,
                                                   key, lang)
                     save_state(state)
-                    tg.send(chat_id, text, kb_for(cfg, state, chat_id, lang))
+                    show(text, kb_for(cfg, state, chat_id, lang))
                 elif data == "trades":
                     pf = get_user_portfolio(state, chat_id, cfg)
-                    tg.send(chat_id, trades_text(pf, lang=lang), kb)
+                    show(trades_text(pf, lang=lang), kb)
                 elif data == "manual":
-                    tg.send(chat_id, manual_help_text(lang), kb)
+                    show(manual_help_text(lang), kb)
                 elif data == "filters":
-                    tg.send(chat_id, filters_text(cfg, lang), kb)
+                    show(filters_text(cfg, lang), kb)
                 elif data == "watch":
-                    tg.send(chat_id, watch_text(cfg, lang, state), kb)
+                    show(watch_text(cfg, lang, state), kb)
                 elif data == "league":
                     entries = League(cfg).leaderboard(state)
-                    tg.send(chat_id, format_leaderboard(entries, lang), kb)
+                    show(format_leaderboard(entries, lang), kb)
                 elif data == "alerts_toggle":
                     state["alerts_on"] = not state.get("alerts_on", True)
                     save_state(state)
-                    tg.send(chat_id,
-                            t(lang, "alerts_enabled" if state["alerts_on"]
-                              else "alerts_disabled"),
-                            kb_for(cfg, state, chat_id, lang))
+                    show(t(lang, "alerts_enabled" if state["alerts_on"]
+                           else "alerts_disabled"),
+                         kb_for(cfg, state, chat_id, lang))
                 continue
             if not msg:
                 continue
@@ -1442,12 +1622,23 @@ def main():
             kb = kb_for(cfg, state, chat_id, lang)
             rk = reply_keyboard(lang)
             if action == "menu" or cmd in ("/start", "/help"):
-                # Bottom «🚩 منوی اصلی» button == /start, exactly.
-                tg.send(chat_id, start_text(lang), kb)
-                tg.send(chat_id, t(lang, "rk_hint"), rk)
+                # Bottom «🚩 منوی اصلی» button == /start menu, minus
+                # the clutter: the user's own press message is
+                # deleted (private chat, best-effort) and the hint
+                # is not repeated — the persistent bottom button is
+                # already on screen. /start still sends the hint so
+                # the bottom button first appears.
+                if action == "menu":
+                    if msg.get("chat", {}).get("type") in (None, "private") \
+                            and msg.get("message_id"):
+                        tg.try_delete(chat_id, msg["message_id"])
+                    tg.send(chat_id, start_text(lang), kb)
+                else:
+                    tg.send(chat_id, start_text(lang), kb)
+                    tg.send(chat_id, t(lang, "rk_hint"), rk)
             elif cmd == "/language":
                 tg.send(chat_id, t(lang, "language_prompt"),
-                        language_keyboard())
+                        language_keyboard(lang))
             elif cmd == "/portfolio":
                 pf = get_user_portfolio(state, chat_id, cfg)
                 tg.send(chat_id, portfolio_text(cfg, pf, lang),
