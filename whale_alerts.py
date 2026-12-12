@@ -327,6 +327,8 @@ def _trade_time_ms(value):
 
 def check_whale_alerts(cfg, state, fetch_trades=None, fetch_pairs=None,
                        now_ms=None, force=False):
+    if (cfg or {}).get("mode") == "majors":
+        return {"alerts": [], "errors": [], "pools_checked": 0, "mints_checked": 0}
     """One whale-alert poll. Returns a summary dict; never raises.
 
     fetch_trades(pool_address) -> raw GeckoTerminal payload (or
