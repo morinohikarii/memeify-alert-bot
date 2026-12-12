@@ -169,3 +169,71 @@ class NotifyAdminTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PnlCardAutoSendTest(unittest.TestCase):
+    TRADE = {"mint": "Mint111", "symbol": "ABC", "pnl_usd": 5.0,
+             "pnl_pct": 50.0, "reason": "take_profit",
+             "entry_price": 0.001, "exit_price": 0.0015,
+             "size_usd": 10.0}
+
+    class FakeTG:
+        def __init__(self, fail=False):
+            self.photos = []
+            self.fail = fail
+
+        def send_photo(self, chat_id, png, caption=None, markup=None):
+            if self.fail:
+                raise RuntimeError("telegram down")
+            self.photos.append((chat_id, png, caption))
+
+    def test_full_close_detection(self):
+        self.assertTrue(bot.is_full_close({"positions": []}, self.TRADE))
+        self.assertFalse(bot.is_full_close(
+            {"positions": [{"mint": "Mint111"}]}, self.TRADE))
+        partial = dict(self.TRADE, reason="manual_partial")
+        self.assertFalse(bot.is_full_close({"positions": []}, partial))
+
+    def test_card_sent_to_user(self):
+        tg = self.FakeTG()
+        state = {"users": {}, "user_lang": {str(UID): "en"}}
+        self.assertTrue(bot.send_pnl_card(tg, {}, state, UID, self.TRADE))
+        self.assertEqual(len(tg.photos), 1)
+        self.assertEqual(tg.photos[0][0], UID)
+        self.assertTrue(tg.photos[0][1].startswith(b"\x89PNG"))
+
+    def test_card_skipped_for_admin_on_secondary(self):
+        tg = self.FakeTG()
+        state = {"users": {}, "user_lang": {}}
+        self.assertFalse(bot.send_pnl_card(
+            tg, {"notify_admin": False}, state, int(ADMIN_USER_ID),
+            self.TRADE))
+        self.assertEqual(tg.photos, [])
+        # ...but sent on the primary (flag on / absent)
+        self.assertTrue(bot.send_pnl_card(
+            tg, {}, state, int(ADMIN_USER_ID), self.TRADE))
+
+    def test_card_failure_never_raises(self):
+        tg = self.FakeTG(fail=True)
+        self.assertFalse(bot.send_pnl_card(
+            tg, {}, {"users": {}}, UID, self.TRADE))
+
+    def test_panel_card_partial_and_admin_rules(self):
+        import panel as panel_mod
+        inst = {"name": "secondary", "dir": "/nonexistent",
+                "token_path": "/nonexistent/token.txt",
+                "config_path": "/nonexistent/config.json",
+                "state_path": "/nonexistent/data/state.json"}
+        state = {"users": {str(UID): {"balance_usd": 100.0,
+                                      "positions": [{"mint": "Mint111"}],
+                                      "trades": []}}}
+        # position still open -> partial -> no card
+        self.assertFalse(panel_mod.send_pnl_card_photo(
+            inst, {}, state, UID, self.TRADE))
+        # admin + notify_admin=false -> no card
+        state2 = {"users": {ADMIN_USER_ID: {"balance_usd": 100.0,
+                                           "positions": [],
+                                           "trades": []}}}
+        self.assertFalse(panel_mod.send_pnl_card_photo(
+            inst, {"notify_admin": False}, state2,
+            int(ADMIN_USER_ID), self.TRADE))
