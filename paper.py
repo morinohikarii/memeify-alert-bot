@@ -61,7 +61,21 @@ def best_pair_for_chain(pairs, chain):
             best, best_liq = pair, liq
     return best
 MANUAL_MIN_USD = 1.0       # smallest manual trade
-MANUAL_MAX_USD = 1000.0    # largest single manual trade
+MANUAL_MAX_USD = 1000.0    # largest single manual trade (meme mode)
+MANUAL_MAX_USD_MAJORS = 10000.0  # majors/Coinify: full $10k balance
+
+
+def manual_max_usd(cfg):
+    """Per-trade manual cap: config paper.manual_max_usd wins, else
+    $10,000 in majors mode (Coinify balance), $1,000 for memes."""
+    try:
+        v = float(((cfg or {}).get("paper") or {}).get("manual_max_usd"))
+        if v > 0:
+            return v
+    except (TypeError, ValueError):
+        pass
+    return (MANUAL_MAX_USD_MAJORS if (cfg or {}).get("mode") == "majors"
+            else MANUAL_MAX_USD)
 TOPUP_MAX_PER_USE = 100.0  # most virtual $ per /topup call
 TOPUP_MAX_PER_DAY = 100.0  # most virtual $ per user per UTC day
 TOPUP_MAX_BALANCE = 1000.0  # top-ups stop at this cash balance
@@ -237,8 +251,9 @@ def manual_buy(cfg, pf, quote, usd, sl_pct=None, tp_pct=None, trailing_pct=None)
         return None, err
     if amount_usd < MANUAL_MIN_USD:
         return None, f"حداقل مبلغ هر ترید دستی ${MANUAL_MIN_USD:,.0f} است"
-    if amount_usd > MANUAL_MAX_USD:
-        return None, f"حداکثر مبلغ هر ترید دستی ${MANUAL_MAX_USD:,.0f} است"
+    cap = manual_max_usd(cfg)
+    if amount_usd > cap:
+        return None, f"حداکثر مبلغ هر ترید دستی ${cap:,.0f} است"
     sl, tp, trailing, err = _validate_rules(sl_pct, tp_pct, trailing_pct)
     if err:
         return None, err
@@ -501,7 +516,9 @@ class PaperEngine:
         p = params if params is not None else cfg.get("paper", {})
         self.starting_balance = float(p.get("starting_balance_usd", 110.0))
         self.trade_size = float(p.get("trade_size_usd", 10.0))
-        self.max_open = int(p.get("max_open_positions", 3))
+        self.max_open = int(p.get("max_open_positions",
+                                  5 if (cfg or {}).get("mode") == "majors"
+                                  else 3))
         self.stop_loss_pct = float(p.get("stop_loss_pct", -8.0))
         self.take_profit_pct = float(p.get("take_profit_pct", 50.0))
         self.max_hold_ms = int(p.get("max_hold_minutes", 60)) * 60 * MS
@@ -806,7 +823,7 @@ def run_cycle(cfg, state, client=None, save=True):
     if client is None:
         client = LiveClient(cfg)
     # Mori's own portfolio (auto engine) — the top level IS his portfolio
-    # before migration, users["<admin_user_id>"] after it.
+    # before migration, users["<admin-id>"] after it.
     mori_pf = get_user_portfolio(state, ADMIN_USER_ID, cfg)
     engine = PaperEngine(cfg, mori_pf)
     import majors as _majors
@@ -975,7 +992,7 @@ def main(argv=None):
         if migrate_main_to_users(state):
             save_state(state)
             print("Migrated: the global portfolio is now Mori's user portfolio "
-                  "(users/<admin_user_id>).")
+                  "(users/<admin-id>).")
         else:
             print("Nothing to migrate (already migrated or empty).")
         return 0
