@@ -724,6 +724,7 @@
         + "<img class='tok-icon' src='/static/coins/" + s.toLowerCase() + ".png' alt='' loading='lazy' "
         + "onerror=\"this.onerror=null;this.src='/static/coins/generic.png'\"> "
         + names[s] + " ($" + s + ")</a>" +
+        " <a href='/chart?symbol=" + s + "#analysis-card' title='Analysis'>🔍</a>" +
         "<span class='tnum'>$" + Number(m.price).toLocaleString(undefined,{maximumFractionDigits:2}) +
         " <b style='color:" + (up ? "#0a7d55" : "#d43a2f") + "'>" + (up ? "▲ +" : "▼ ") + Number(m.change24h_pct).toFixed(2) + "%</b></span></div>";
     }).join("");
