@@ -581,6 +581,10 @@ TEXT = {
   "watch_levels": "سطح‌های مهم: حمایت {sup} | مقاومت {res}",
   "disclaimer": "⚠️ تحلیل تکنیکال تمرینی با پول مجازی است؛ پیش‌بینی یا توصیه‌ی مالی نیست.",
   "not_enough": "داده‌ی کندلی کافی برای تحلیل نیست، کمی بعد دوباره امتحان کن.",
+  "limited_note": "داده‌ی کندلی محدود است؛ این تحلیل بر اساس اسنپ‌شات بازار است، نه اندیکاتور کامل.",
+  "snap_change": "تغییر ۵د/۱س/۲۴س: {v}", "snap_liq": "نقدینگی: ${v}",
+  "snap_mcap": "مارکت‌کپ: ${v}", "snap_vol": "حجم ۲۴س: ${v}",
+  "snap_txns": "خرید/فروش ۲۴س: {v}", "snap_radar": "امتیاز رادار: {v}/۱۰۰",
   "signals_title": "🧠 سیگنال‌ساز — قانون‌های تو ({count}/{max})",
   "signals_empty": "هنوز قانونی نداری. از قالب‌های آماده شروع کن یا توی پنل قانون دلخواه بساز (تا ۳ شرط).",
   "signals_how": "قانون وقتی شرط‌ها برقرار بشن هشدار می‌ده یا خرید/فروش مجازی می‌زنه. برای ساخت کامل: پنل ← نمودار ← بخش سیگنال‌ساز.",
@@ -652,6 +656,10 @@ TEXT = {
   "watch_levels": "Key levels: support {sup} | resistance {res}",
   "disclaimer": "⚠️ Practice technical analysis with virtual money; not a prediction or financial advice.",
   "not_enough": "Not enough candle data for analysis yet, try again later.",
+  "limited_note": "Candle history is limited; this analysis uses a market snapshot, not full indicators.",
+  "snap_change": "Change 5m/1h/24h: {v}", "snap_liq": "Liquidity: ${v}",
+  "snap_mcap": "Market cap: ${v}", "snap_vol": "24h volume: ${v}",
+  "snap_txns": "Buys/sells 24h: {v}", "snap_radar": "Radar score: {v}/100",
   "signals_title": "🧠 Signal builder — your rules ({count}/{max})",
   "signals_empty": "No rules yet. Start from a preset or build a custom rule in the panel (up to 3 conditions).",
   "signals_how": "A rule alerts or paper-buys/sells when its conditions hit. Full builder: panel → chart → signal builder section.",
@@ -724,6 +732,10 @@ TEXT = {
   "watch_levels": "Ключевые уровни: поддержка {sup} | сопротивление {res}",
   "disclaimer": "⚠️ Учебный тех. анализ на виртуальные деньги; не прогноз и не финансовый совет.",
   "not_enough": "Пока недостаточно свечных данных, попробуйте позже.",
+  "limited_note": "История свечей ограничена; анализ по снимку рынка, без полных индикаторов.",
+  "snap_change": "Изм. 5м/1ч/24ч: {v}", "snap_liq": "Ликвидность: ${v}",
+  "snap_mcap": "Капитализация: ${v}", "snap_vol": "Объём 24ч: ${v}",
+  "snap_txns": "Покупки/продажи 24ч: {v}", "snap_radar": "Радар: {v}/100",
   "signals_title": "🧠 Конструктор сигналов — ваши правила ({count}/{max})",
   "signals_empty": "Правил пока нет. Начните с шаблона или соберите своё в панели (до 3 условий).",
   "signals_how": "Правило оповещает или делает бумажную покупку/продажу при срабатывании. Полный конструктор: панель → график → сигналы.",
@@ -791,6 +803,10 @@ TEXT = {
   "watch_levels": "关键价位：支撑 {sup} | 阻力 {res}",
   "disclaimer": "⚠️ 虚拟资金练习技术分析；不是预测或投资建议。",
   "not_enough": "K线数据不足，请稍后再试。",
+  "limited_note": "K线历史有限；此分析基于市场快照，而非完整指标。",
+  "snap_change": "5分/1时/24时变化: {v}", "snap_liq": "流动性: ${v}",
+  "snap_mcap": "市值: ${v}", "snap_vol": "24时成交量: ${v}",
+  "snap_txns": "24时买/卖: {v}", "snap_radar": "雷达评分: {v}/100",
   "signals_title": "🧠 信号构建器 — 你的规则 ({count}/{max})",
   "signals_empty": "还没有规则。从预设开始，或在面板中创建自定义规则（最多3个条件）。",
   "signals_how": "条件触发时规则会提醒或模拟买卖。完整构建器：面板 → 图表 → 信号构建器。",
@@ -841,9 +857,69 @@ def _fmt_price(p):
     return f"{p:.8f}".rstrip("0").rstrip(".")
 
 
+def analyze_snapshot(symbol, meta):
+    """Snapshot-only analysis for fresh tokens with few/no candles.
+
+    meta keys (any subset): price_usd, change_m5, change_h1,
+    change_h24, liquidity_usd, market_cap_usd, volume_h24_usd,
+    buys_h24, sells_h24, radar_score, pair_age_hours, boosted,
+    has_profile. Always ok when a price exists; honest limited flag.
+    """
+    m = meta or {}
+    price = m.get("price_usd")
+    if not price:
+        return {"ok": False, "error": "no_price"}
+    score = 0
+    for key, weight in (("change_m5", 1), ("change_h1", 2),
+                        ("change_h24", 1)):
+        v = m.get(key)
+        if v is not None:
+            score += weight if v > 2 else -weight if v < -2 else 0
+    buys, sells = m.get("buys_h24"), m.get("sells_h24")
+    if buys is not None and sells:
+        ratio = buys / max(1, sells)
+        score += 1 if ratio > 1.2 else -1 if ratio < 0.8 else 0
+    radar = m.get("radar_score")
+    if radar is not None:
+        score += 1 if radar >= 80 else -2 if radar < 50 else 0
+    liq = m.get("liquidity_usd") or 0
+    if liq and liq < 5000:
+        score -= 1
+    bias = "bullish" if score >= 2 else "bearish" if score <= -2 \
+        else "neutral"
+    return {"ok": True, "limited": True, "symbol": symbol or "?",
+            "price": float(price), "bias": bias,
+            "confidence": min(60, 35 + abs(score) * 6),
+            "trend": "sideways", "meta": m, "candles": m.get("candles", 0)}
+
+
 def format_analysis(a, lang="fa", tf="15m"):
     if not a or not a.get("ok"):
         return it(lang, "not_enough")
+    if a.get("limited"):
+        m = a.get("meta") or {}
+        lines = [it(lang, "analysis_title", symbol=a["symbol"], tf=tf),
+                 "⚠️ " + it(lang, "limited_note"),
+                 it(lang, "price", price=_fmt_price(a["price"]))]
+        chg = [m.get(k) for k in ("change_m5", "change_h1", "change_h24")]
+        if any(v is not None for v in chg):
+            lines.append(it(lang, "snap_change", v=" / ".join(
+                f"{v:+.1f}%" if v is not None else "—" for v in chg)))
+        for key, label in (("liquidity_usd", "snap_liq"),
+                           ("market_cap_usd", "snap_mcap"),
+                           ("volume_h24_usd", "snap_vol")):
+            if m.get(key):
+                lines.append(it(lang, label,
+                                v=f"{float(m[key]):,.0f}"))
+        if m.get("buys_h24") is not None:
+            lines.append(it(lang, "snap_txns",
+                            v=f"{m['buys_h24']}/{m.get('sells_h24', '—')}"))
+        if m.get("radar_score") is not None:
+            lines.append(it(lang, "snap_radar", v=m["radar_score"]))
+        lines.append(it(lang, "bias", bias=it(lang, "bias_" + a["bias"]),
+                        conf=a["confidence"]))
+        lines.append(it(lang, "disclaimer"))
+        return "\n".join(lines)
     lines = [it(lang, "analysis_title", symbol=a["symbol"], tf=tf),
              it(lang, "price", price=_fmt_price(a["price"])),
              it(lang, "trend", v=it(lang, "trend_" + a["trend"]))]
