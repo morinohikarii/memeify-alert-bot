@@ -33,7 +33,8 @@ class TestReplyKeyboard(unittest.TestCase):
             self.assertEqual([len(r) for r in kb["keyboard"]], [1])
             # plain text only — no web_app (must not open mini-app)
             self.assertEqual(kb["keyboard"][0][0],
-                             {"text": t(lang, "rk_menu")})
+                             {"text": t(lang, "rk_menu"),
+                              "style": "primary"})
         self.assertEqual(botmod.REPLY_ACTIONS, ("menu",))
         self.assertEqual(t("fa", "rk_menu"), "🚩 منوی اصلی")
 
