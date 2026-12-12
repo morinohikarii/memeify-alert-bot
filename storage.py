@@ -3,9 +3,8 @@
 State lives in data/state.json:
   seen_mints: {mint: iso-timestamp first seen}
   positions:  [open paper positions]   \
-  trades:     [closed paper trades, newest last]   > the admin's own
-  balance_usd: virtual cash balance   /  portfolio (moved under
-              users["<admin_user_id>"] by migrate_main_to_users())
+  trades:     [closed paper trades, newest last]   > Mori's own portfolio
+  balance_usd: virtual cash balance   /  (moved under users["<admin_user_id>"]
   users:      {user_id: {balance_usd, positions, trades, topup}} — one
               virtual portfolio per Telegram user (manual trading)
   alerts_on:  whether Telegram alerts are enabled
@@ -17,7 +16,9 @@ import os
 
 STATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "state.json")
 
-
+# Mori's Telegram id — the admin. The ORIGINAL global portfolio
+# (balance_usd / positions / trades at the top level) is HIS portfolio;
+# migrate_main_to_users() moves it under users["<admin_user_id>"] once.
 def load_config(path=None):
     """Load config.json next to this file."""
     if path is None:
@@ -29,11 +30,7 @@ def load_config(path=None):
 def _load_admin_user_id():
     """The admin's Telegram id, from "admin_user_id" in config.json.
 
-    The admin owns the original global portfolio (balance_usd /
-    positions / trades at the top level); migrate_main_to_users()
-    moves it under users["<admin_user_id>"] once. Set "admin_user_id"
-    in config.json to your own Telegram user id. Falls back to "0"
-    (not configured) when the key is missing or config is unreadable.
+    Falls back to "0" (not configured) when missing/unreadable.
     """
     try:
         cfg = load_config()
@@ -85,7 +82,7 @@ def default_state():
         # paper-trading league (v2): one sub-portfolio per strategy.
         "league": {"portfolios": {}},
         # manual paper trading (v2): per-user portfolios.
-        # The admin's own portfolio is the original top-level balance_usd /
+        # Mori's own portfolio is the original top-level balance_usd /
         # positions / trades until migrate_main_to_users() moves it here
         # under users["<admin_user_id>"]; other users live here from the start.
         "users": {},
@@ -99,9 +96,8 @@ def default_state():
 def get_user_portfolio(state, user_id, cfg=None):
     """The paper portfolio dict for one Telegram user id.
 
-    The admin (config "admin_user_id") owns the original global
-    portfolio: before migration that IS the top-level state dict
-    itself, so their history
+    Mori (0) owns the original global portfolio: before
+    migration that IS the top-level state dict itself, so his history
     is preserved with zero data movement; after migration it is
     users["<admin_user_id>"]. Other users get their own sub-dict under
     state["users"], created on demand with the starting balance.
@@ -113,7 +109,7 @@ def get_user_portfolio(state, user_id, cfg=None):
     if uid == ADMIN_USER_ID:
         if ADMIN_USER_ID in users:
             return users[ADMIN_USER_ID]
-        return state  # pre-migration: the top level IS the admin portfolio
+        return state  # pre-migration: the top level IS Mori's portfolio
     starting = STARTING_BALANCE_DEFAULT
     if cfg is not None:
         starting = float(cfg.get("paper", {}).get("starting_balance_usd",
@@ -127,7 +123,7 @@ def get_user_portfolio(state, user_id, cfg=None):
 
 
 def migrate_main_to_users(state):
-    """Move the original global portfolio into the admin user portfolio.
+    """Move the original global portfolio into Mori's user portfolio.
 
     One-time, idempotent: only runs when users["<admin_user_id>"] does not
     exist yet AND the top level actually holds a portfolio
@@ -178,3 +174,11 @@ def save_state(state, path=STATE_PATH):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
+
+
+def load_config(path=None):
+    """Load config.json next to this file."""
+    if path is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
