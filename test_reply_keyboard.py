@@ -1,6 +1,9 @@
 """Single-button reply keyboard + clickable trade cards (12 Dec 2026).
 
-One big «🚩 برو به پنل» button, not an 8-button grid.
+One big «🚩 منوی اصلی» plain-text button, not an
+8-button grid and NOT a web_app button — pressing it must run the
+/start handler (inline glass menu), not open the mini-app. The
+mini-app stays on the inline «📱 پنل و مینی‌اپ» glass button.
 """
 import os
 import unittest
@@ -22,29 +25,45 @@ class TestReplyKeyboard(unittest.TestCase):
         self.assertIsNone(botmod.reply_action("hello"))
         self.assertIsNone(botmod.reply_action(""))
 
-    def test_structure_single_full_width_button(self):
+    def test_structure_single_full_width_plain_button(self):
         for lang in LANGS:
-            kb = botmod.reply_keyboard(lang, panel_url=PANEL)
+            kb = botmod.reply_keyboard(lang)
             self.assertTrue(kb["resize_keyboard"])
             self.assertTrue(kb["is_persistent"])
             self.assertEqual([len(r) for r in kb["keyboard"]], [1])
-            self.assertEqual(kb["keyboard"][0][0]["text"],
-                             t(lang, "rk_panel"))
-        self.assertEqual(botmod.REPLY_ACTIONS, ("panel",))
-        self.assertEqual(t("fa", "rk_panel"), "🚩 برو به پنل")
+            # plain text only — no web_app (must not open mini-app)
+            self.assertEqual(kb["keyboard"][0][0],
+                             {"text": t(lang, "rk_menu")})
+        self.assertEqual(botmod.REPLY_ACTIONS, ("menu",))
+        self.assertEqual(t("fa", "rk_menu"), "🚩 منوی اصلی")
 
-    def test_web_app_button_when_panel_configured(self):
-        kb = botmod.reply_keyboard("en", panel_url=PANEL)
-        self.assertEqual(kb["keyboard"][0][0]["web_app"]["url"], PANEL)
-
-    def test_plain_fallback_without_panel_url(self):
-        kb = botmod.reply_keyboard("fa", panel_url="")
-        self.assertEqual(kb["keyboard"], [[{"text": t("fa", "rk_panel")}]])
+    def test_no_web_app_even_when_panel_configured(self):
+        old = botmod.PANEL_URL
+        botmod.PANEL_URL = PANEL
+        try:
+            for lang in LANGS:
+                kb = botmod.reply_keyboard(lang)
+                self.assertNotIn("web_app", kb["keyboard"][0][0])
+            # mini-app entry stays on the inline glass button
+            inline = botmod.main_keyboard(True, "fa")["inline_keyboard"]
+            self.assertEqual(inline[0][0]["text"], t("fa", "btn_panel"))
+            self.assertEqual(inline[0][0]["web_app"]["url"], PANEL)
+        finally:
+            botmod.PANEL_URL = old
         self.assertEqual(botmod.chart_url(""), "")
 
-    def test_old_grid_labels_no_longer_map(self):
+    def test_press_runs_start_handler(self):
+        base = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(base, "bot.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('if action == "menu" or cmd in ("/start", "/help"):',
+                      src)
+
+    def test_old_labels_no_longer_map(self):
         for label in ("📈 نمودار", "💸 سبد من", "🏆 لیگ", "🔔 هشدارها",
-                      "📱 پنل و مینی‌اپ"):
+                      "📱 پنل و مینی‌اپ", "🚩 برو به پنل",
+                      "🚩 Go to panel", "🚩 Перейти в панель",
+                      "🚩 前往面板"):
             self.assertIsNone(botmod.reply_action(label), label)
 
     def test_no_reply_keyboard_remove_anywhere(self):
