@@ -113,6 +113,7 @@ import pnl_card  # noqa: E402
 import bsc_scanner  # noqa: E402
 import copytrade  # noqa: E402
 import journal  # noqa: E402
+import majors  # noqa: E402
 import leaderboard as lb  # noqa: E402
 try:
     from i18n import get_user_language, t as _t  # noqa: E402
@@ -283,8 +284,10 @@ def live_prices(cfg, mints):
     Never raises: on failure returns {} and the caller uses entry prices.
     """
     mints = list(dict.fromkeys(m for m in mints if m))
+    major_prices = majors.prices_for_mints(mints)
+    mints = [m for m in mints if not majors.symbol_of_mint(m)]
     if not mints:
-        return {}
+        return major_prices
     try:
         client = LiveClient(cfg)
         prices = {}
@@ -303,9 +306,10 @@ def live_prices(cfg, mints):
                         prices[mint] = float(best["priceUsd"])
                     except (TypeError, ValueError):
                         pass
+        prices.update(major_prices)
         return prices
     except Exception:
-        return {}
+        return major_prices
 
 
 def live_pairs(cfg, mints):
@@ -314,7 +318,8 @@ def live_pairs(cfg, mints):
     Used by /api/movers (needs price changes / volume / liquidity).
     Never raises: on failure returns {}.
     """
-    mints = list(dict.fromkeys(m for m in mints if m))
+    mints = [m for m in dict.fromkeys(m for m in mints if m)
+             if not majors.symbol_of_mint(m)]
     if not mints:
         return {}
     try:
@@ -1405,6 +1410,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         view = portfolio_view(cfg, pf, prices, enrichment_by_mint(state))
         self._send_json(200, {
             "ok": True,
+            "mode": majors.mode_of(cfg),
+            "majors": (majors.fetch_tickers()
+                       if majors.mode_of(cfg) == "majors" else None),
             "stats": view["stats"],
             "positions": view["positions"],
             "trades": view["trades"],
