@@ -21,6 +21,16 @@
     page_sub: ["کندل زنده‌ی میم‌کوین‌های سولانا · خرید و فروش فقط با پول مجازی", "Live Solana meme-coin candles · buy & sell with virtual money only", "Живые свечи мемкоинов Solana · покупка и продажа только на виртуальные деньги", "Solana 迷因币实时K线 · 仅用虚拟资金买卖"],
     back_panel: ["← پنل", "← Panel", "← Панель", "← 面板"],
     tab_memes: ["📈 میم‌ها", "📈 Memes", "📈 Мемкоины", "📈 迷因币"],
+    title_coin: ["کوینفای — نمودار کوین‌ها", "Coinify — Coin Chart", "Coinify — график монет", "Coinify — 币种图表"],
+    page_title_coin: ["نمودار کوین‌ها", "Coin Chart", "График монет", "币种图表"],
+    page_sub_coin: ["کندل زنده‌ی کوین‌های اصلی بازار · خرید و فروش فقط با پول مجازی", "Live major-coin candles · buy & sell with virtual money only", "Живые свечи основных монет · покупка и продажа только на виртуальные деньги", "主流币种实时K线 · 仅用虚拟资金买卖"],
+    tab_coins: ["📈 کوین‌ها", "📈 Coins", "📈 Монеты", "📈 币种"],
+    change24: ["تغییر ۲۴ساعته", "24h change", "Изменение за 24ч", "24小时涨跌"],
+    high24: ["بیشترین ۲۴ساعته", "24h high", "Максимум 24ч", "24小时最高"],
+    low24: ["کمترین ۲۴ساعته", "24h low", "Минимум 24ч", "24小时最低"],
+    picker_sub_coin: ["از کوین‌های اصلی بازار انتخاب کن، یا نماد کوین را خودت بگذار (مثل BTC).", "Pick from the major coins, or type a symbol yourself (e.g. BTC).", "Выберите из основных монет или введите символ сами (например, BTC).", "从主流币种中选择，或自行输入符号（例如 BTC）。"],
+    ph_symbol: ["نماد کوین… مثل BTC", "Coin symbol… e.g. BTC", "Символ монеты… например BTC", "币种符号… 例如 BTC"],
+    tv_note_coin: ["نمودار TradingView برای همین کوین‌های اصلی است. اگر این بخش خالی ماند، TradingView از شبکه‌ات باز نمی‌شود و به VPN نیاز دارد؛ تب «کوین‌ها» همیشه کار می‌کند.", "The TradingView chart covers these same major coins. If this stays blank, TradingView is unreachable from your network and needs a VPN; the Coins tab always works.", "График TradingView — для тех же основных монет. Если здесь пусто, TradingView недоступен из вашей сети и нужен VPN; вкладка «Монеты» работает всегда.", "TradingView 图表涵盖同样的主流币种。如果此处空白，说明你的网络无法访问 TradingView，需要 VPN；「币种」标签始终可用。"],
     liquidity: ["نقدینگی", "Liquidity", "Ликвидность", "流动性"],
     mcap: ["مارکت‌کپ", "Market cap", "Капитализация", "市值"],
     volume24: ["حجم ۲۴ساعته", "24h volume", "Объём за 24ч", "24小时成交量"],
@@ -67,6 +77,9 @@
     err_no_price: ["قیمت زنده برای این کوین نیست.", "No live price for this coin.", "Нет живой цены для этой монеты.", "该代币没有实时价格。"],
     err_min: ["حداقل مبلغ هر ترید دستی ۱ دلار است.", "Minimum manual trade is $1.", "Минимальная ручная сделка — $1.", "手动交易最低 1 美元。"],
     err_max: ["حداکثر مبلغ هر ترید دستی ۱٬۰۰۰ دلار است.", "Maximum manual trade is $1,000.", "Максимальная ручная сделка — $1,000.", "手动交易最高 1,000 美元。"],
+    order_rules_coin: ["قوانین تمرینی: هر ترید ۱ تا ۱۰٬۰۰۰ دلار، حداکثر ۵ پوزیشن باز، از هر کوین فقط یک پوزیشن. پوزیشن‌ها با حد ضرر ۱۵٪، حد سود ۳۰٪ یا بعد از ۶۰ دقیقه خودکار بسته می‌شوند.", "Practice rules: $1–$10,000 per trade, max 5 open positions, one position per coin. Positions auto-close at −15% stop-loss, +30% take-profit, or after 60 minutes.", "Правила практики: $1–$10,000 за сделку, максимум 5 открытых позиций, одна позиция на монету. Позиции закрываются автоматически при стоп-лоссе −15%, тейк-профите +30% или через 60 минут.", "练习规则：每笔 1–10,000 美元，最多 5 个持仓，每种代币一个仓位。仓位会在 -15% 止损、+30% 止盈或 60 分钟后自动平仓。"],
+    err_max_coin: ["حداکثر مبلغ هر ترید دستی ۱۰٬۰۰۰ دلار است.", "Maximum manual trade is $10,000.", "Максимальная ручная сделка — $10,000.", "手动交易最高 10,000 美元。"],
+    err_max_pos_coin: ["حداکثر ۵ پوزیشن باز هم‌زمان داری.", "You already have the maximum 5 open positions.", "У вас уже максимум — 5 открытых позиций.", "你已有最多 5 个持仓。"],
     err_already: ["این کوین را همین حالا داری (اول بفروشش).", "You already hold this coin (sell it first).", "Эта монета у вас уже есть (сначала продайте).", "你已经持有该代币（请先卖出）。"],
     err_max_pos: ["حداکثر ۳ پوزیشن باز هم‌زمان داری.", "You already have the maximum 3 open positions.", "У вас уже максимум — 3 открытые позиции.", "你已有最多 3 个持仓。"],
     err_balance: ["موجودی مجازی کافی نیست.", "Not enough virtual balance.", "Недостаточно виртуального баланса.", "虚拟余额不足。"],
@@ -237,6 +250,16 @@
     chartLoading: false, orderMode: "market", tokenData: null,
     ind: loadIndicators()
   };
+  var MAJOR_NAMES = {BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",BNB:"BNB",
+    XRP:"XRP",DOGE:"Dogecoin",ADA:"Cardano",TRX:"TRON",LINK:"Chainlink",
+    AVAX:"Avalanche",SUI:"Sui",DOT:"Polkadot",LTC:"Litecoin",
+    BCH:"Bitcoin Cash",NEAR:"NEAR",UNI:"Uniswap",ATOM:"Cosmos",
+    ETC:"Ethereum Classic",XLM:"Stellar",FIL:"Filecoin"};
+  function isMajor() {
+    if (state.meta && (state.meta.is_major || state.meta.chain === "majors"))
+      return true;
+    return String(state.mint || "").toUpperCase().indexOf("MAJOR:") === 0;
+  }
   function loadIndicators() {
     var d = { ma7: true, ma25: true, rsi: false };
     try {
@@ -254,15 +277,19 @@
   function applyLabels() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
-    document.title = TOKEN_MODE ? ("Memeify — " + t("token_title")) : t("title");
-    setText("page-title", TOKEN_MODE ? t("token_title") : t("page_title"));
-    setText("page-sub", t("page_sub"));
+    var major = isMajor();
+    document.title = TOKEN_MODE
+      ? ((major ? "Coinify — " : "Memeify — ") + t("token_title"))
+      : t(major ? "title_coin" : "title");
+    setText("page-title", TOKEN_MODE ? t("token_title")
+      : t(major ? "page_title_coin" : "page_title"));
+    setText("page-sub", t(major ? "page_sub_coin" : "page_sub"));
     setText("back-link", t("back_panel"));
     if ($("back-link")) $("back-link").href = initData ? "/app" : "/";
-    setText("tab-memes", t("tab_memes"));
+    setText("tab-memes", t(isMajor() ? "tab_coins" : "tab_memes"));
     setText("picker-title", t("picker_title"));
-    setText("picker-sub", t("picker_sub"));
-    if ($("mint-input")) $("mint-input").placeholder = t("ph_mint");
+    setText("picker-sub", t(isMajor() ? "picker_sub_coin" : "picker_sub"));
+    if ($("mint-input")) $("mint-input").placeholder = t(isMajor() ? "ph_symbol" : "ph_mint");
     setText("mint-go", t("show_chart"));
     setText("order-title", t("order_title"));
     setText("paper-tag", t("paper_tag"));
@@ -271,7 +298,7 @@
     setText("pos-title", t("pos_title"));
     setText("close-pos-btn", t("close_pos"));
     setText("auth-note", t("auth_note"));
-    setText("tv-note", t("tv_note"));
+    setText("tv-note", t(isMajor() ? "tv_note_coin" : "tv_note"));
     setText("page-footer", t("footer"));
     setText("mode-market", t("mode_market"));
     setText("mode-limit", t("mode_limit"));
@@ -321,23 +348,55 @@
   function renderStats() {
     var m = state.meta;
     if (!m) return;
+    applyLabels();
+    var major = isMajor();
     $("tok-symbol").textContent = m.symbol || "?";
-    $("tok-name").textContent = (m.name || "") + " · " + shortAddr(m.mint);
+    $("tok-name").textContent = major
+      ? (m.name || "") + " · " + (m.symbol || "") + "/USDT"
+      : (m.name || "") + " · " + shortAddr(m.mint);
+    var icon = $("tok-icon");
+    if (icon) {
+      var src = major && m.symbol
+        ? "/static/coins/" + String(m.symbol).toLowerCase() + ".png"
+        : (m.icon_url && /^https:\/\//.test(m.icon_url) ? m.icon_url
+           : "/static/coins/generic.png");
+      if (icon.getAttribute("src") !== src) icon.src = src;
+      icon.style.display = "";
+      icon.onerror = function () {
+        icon.onerror = null; icon.src = "/static/coins/generic.png";
+      };
+    }
     $("tok-price").textContent = fmtPrice(m.price_usd);
     $("tok-price").className = "tok-price tnum " +
       ((m.change_h24 || 0) >= 0 ? "gain" : "loss");
-    $("tok-chips").innerHTML =
-      chip("5m", m.change_m5) + chip("1h", m.change_h1) + chip("24h", m.change_h24);
-    var bs = (m.buys_h24 == null && m.sells_h24 == null) ? unknown()
-      : '<span class="gain">' + (m.buys_h24 || 0) + '</span> / <span class="loss">' +
-        (m.sells_h24 || 0) + "</span>";
-    var rows = [
-      [t("liquidity"), fmtCompact(m.liquidity_usd)],
-      [t("mcap"), fmtCompact(m.market_cap_usd != null ? m.market_cap_usd : m.fdv_usd)],
-      [t("volume24"), fmtCompact(m.volume_h24_usd)],
-      [t("buys_sells"), bs],
-      [t("radar"), m.radar_score == null ? unknown() : String(m.radar_score) + " / 100"]
-    ];
+    $("tok-chips").innerHTML = major
+      ? chip("24h", m.change_h24)
+      : chip("5m", m.change_m5) + chip("1h", m.change_h1) + chip("24h", m.change_h24);
+    var rows;
+    if (major) {
+      rows = [];
+      if (m.change_h24 != null)
+        rows.push([t("change24"),
+          '<span class="' + (m.change_h24 >= 0 ? "gain" : "loss") + '">' +
+          fmtPct(m.change_h24) + "</span>"]);
+      if (m.volume_h24_usd != null)
+        rows.push([t("volume24"), fmtCompact(m.volume_h24_usd)]);
+      if (m.high_h24 != null) rows.push([t("high24"), fmtPrice(m.high_h24)]);
+      if (m.low_h24 != null) rows.push([t("low24"), fmtPrice(m.low_h24)]);
+      if (m.market_cap_usd != null)
+        rows.push([t("mcap"), fmtCompact(m.market_cap_usd)]);
+    } else {
+      var bs = (m.buys_h24 == null && m.sells_h24 == null) ? unknown()
+        : '<span class="gain">' + (m.buys_h24 || 0) + '</span> / <span class="loss">' +
+          (m.sells_h24 || 0) + "</span>";
+      rows = [
+        [t("liquidity"), fmtCompact(m.liquidity_usd)],
+        [t("mcap"), fmtCompact(m.market_cap_usd != null ? m.market_cap_usd : m.fdv_usd)],
+        [t("volume24"), fmtCompact(m.volume_h24_usd)],
+        [t("buys_sells"), bs],
+        [t("radar"), m.radar_score == null ? unknown() : String(m.radar_score) + " / 100"]
+      ];
+    }
     $("tok-stats").innerHTML = rows.map(function (r) {
       return '<div><div class="lbl">' + esc(r[0]) + '</div><div class="val tnum">' +
         r[1] + "</div></div>";
@@ -630,7 +689,11 @@
   function selectToken(mint) {
     if (!mint) return;
     state.mint = mint;
+    state.meta = null;
     state.candles = [];
+    if (String(mint).toUpperCase().indexOf("MAJOR:") === 0)
+      state.tvSymbol = "BINANCE:" + String(mint).slice(6).toUpperCase() + "USDT";
+    applyLabels();
     try {
       var url = new URL(window.location.href);
       url.searchParams.set("mint", mint);
@@ -645,7 +708,12 @@
   function renderPicker() {
     var box = $("tok-list");
     if (!box) return;
-    box.innerHTML = state.picker.map(function (it) {
+    var items = isMajor()
+      ? Object.keys(MAJOR_NAMES).map(function (sym) {
+          return { mint: "MAJOR:" + sym, symbol: sym, name: MAJOR_NAMES[sym] };
+        })
+      : state.picker;
+    box.innerHTML = items.map(function (it) {
       var badge = it.score != null
         ? '<span class="badge">' + esc(tf("score_badge", { score: it.score })) + "</span>"
         : "";
@@ -668,7 +736,8 @@
       return '<button type="button" class="tok-row' +
         (it.mint === state.mint ? " active" : "") + '" data-mint="' + esc(it.mint) + '">' +
         '<span>' + icon + '<span class="sym">' + esc(it.symbol || "?") + '</span>' + boost + ' ' +
-        '<span class="meta">' + esc(it.name || "") + " · " + esc(shortAddr(it.mint)) +
+        '<span class="meta">' + esc(it.name || "") +
+        (String(it.mint).indexOf("MAJOR:") === 0 ? "" : " · " + esc(shortAddr(it.mint))) +
         "</span></span>" + badge + "</button>";
     }).join("");
     box.querySelectorAll(".tok-row").forEach(function (b) {
@@ -731,8 +800,12 @@
     var s = String(msg || "");
     var map = [
       ["خیلی سریع", "err_rate"], ["قیمت زنده ندارد", "err_no_price"],
-      ["حداقل مبلغ", "err_min"], ["حداکثر مبلغ", "err_max"],
-      ["همین الان داری", "err_already"], ["پوزیشن باز هم‌زمان", "err_max_pos"],
+      ["حداقل مبلغ", "err_min"],
+      ["حداکثر مبلغ هر ترید دستی $10,000", "err_max_coin"],
+      ["حداکثر مبلغ", "err_max"],
+      ["همین الان داری", "err_already"],
+      ["حداکثر 5 پوزیشن", "err_max_pos_coin"],
+      ["پوزیشن باز هم‌زمان", "err_max_pos"],
       ["موجودی مجازی کافی نیست", "err_balance"],
       ["این کوین رو نداری", "err_no_pos"], ["پوزیشن بازی برایش نیست", "err_no_pos"],
       ["mint معتبر نیست", "err_invalid_mint"], ["آدرس mint", "err_invalid_mint"],
@@ -830,7 +903,7 @@
       note.textContent = t("no_position");
       note.className = "note err";
     } else {
-      note.textContent = t("order_rules");
+      note.textContent = t(isMajor() ? "order_rules_coin" : "order_rules");
       note.className = "note";
     }
     btn.disabled = !state.mint ||
@@ -1056,7 +1129,10 @@
       note.style.display = (d && !d.authenticated) ? "" : "none";
     }
     var radarBox = $("radar-box");
-    if (radarBox) {
+    var radarSection = radarBox && radarBox.closest
+      ? radarBox.closest("section") : null;
+    if (radarSection) radarSection.style.display = isMajor() ? "none" : "";
+    if (radarBox && !isMajor()) {
       var r = d ? d.radar : null;
       if (!r || r.score == null) {
         radarBox.innerHTML = '<p class="sub">' + esc(t("radar_none")) + "</p>";
@@ -1224,7 +1300,9 @@
   });
   on("mint-go", "click", function () {
     var v = $("mint-input").value.trim();
-    if (v) selectToken(v);
+    if (!v) return;
+    if (MAJOR_NAMES[v.toUpperCase()]) v = "MAJOR:" + v.toUpperCase();
+    selectToken(v);
   });
   on("mint-input", "keydown", function (ev) {
     if (ev.key === "Enter") $("mint-go").click();
@@ -1283,6 +1361,7 @@
   } else if (startMint) state.mint = startMint;
   state.chain = params.get("chain") ||
     (state.mint && /^0x[0-9a-fA-F]{40}$/.test(state.mint) ? "bsc" : null);
+  applyLabels();
   loadPicker().then(function () {
     if (state.mint && !state.candles.length) loadChart();
   });
