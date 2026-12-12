@@ -36,8 +36,10 @@ BSC_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
 
 def chain_of_address(address):
-    """'bsc' for 0x addresses, 'solana' for base58 mints, else None."""
+    """'bsc' for 0x, 'solana' for base58 mints, 'majors' for MAJOR:BTC."""
     a = (address or "").strip()
+    if a.upper().startswith("MAJOR:"):
+        return "majors"
     if BSC_ADDRESS_RE.match(a):
         return "bsc"
     if BASE58_RE.match(a):
@@ -73,6 +75,14 @@ def fetch_live_quote(cfg, mint, client=None):
     Never raises; on failure returns (None, reason). The caller (bot /
     panel) decides how to report the error. Paper only — no real trade.
     """
+    # Majors mode: bare symbol (BTC) or MAJOR:BTC -> Binance quote.
+    import majors as _majors
+    sym = _majors.symbol_of_mint(mint) or (
+        mint.strip().upper() if _majors.is_major_symbol(mint) else None)
+    if sym:
+        if _majors.mode_of(cfg) != "majors":
+            return None, "این بات بازار میم‌کوینه؛ کوین اصلی (BTC) توی بات ترید معامله می‌شه"
+        return _majors.quote_for_symbol(sym)
     chain = chain_of_address(mint or "")
     if chain is None:
         return None, "آدرس معتبر نیست (mint سولانا یا آدرس 0x شبکه‌ی BSC)"
@@ -431,6 +441,11 @@ def update_user_portfolios(cfg, state, client=None):
             if p["mint"] not in open_mints:
                 open_mints.append(p["mint"])
     prices = {}
+    if open_mints:
+        import majors as _majors
+        prices.update(_majors.prices_for_mints(open_mints))
+        open_mints = [m for m in open_mints
+                      if chain_of_address(m) != "majors"]
     if open_mints:
         try:
             if client is None:
@@ -794,6 +809,37 @@ def run_cycle(cfg, state, client=None, save=True):
     # before migration, users["<admin_user_id>"] after it.
     mori_pf = get_user_portfolio(state, ADMIN_USER_ID, cfg)
     engine = PaperEngine(cfg, mori_pf)
+    import majors as _majors
+    if _majors.mode_of(cfg) == "majors":
+        # Majors instance: no meme scan/auto-buy. Refresh prices for
+        # open positions (MAJOR:* via Binance; legacy meme mints via
+        # DexScreener so pre-split history/positions still close by
+        # their rules), apply SL/TP/max-hold, done.
+        open_mints = [p["mint"] for p in mori_pf.get("positions", [])]
+        prices = _majors.prices_for_mints(open_mints)
+        legacy = [m for m in open_mints if chain_of_address(m) != "majors"]
+        if legacy:
+            try:
+                grouped = {}
+                for pair in client.token_pairs_multi(legacy):
+                    base = (pair.get("baseToken") or {}).get("address")
+                    if base:
+                        grouped.setdefault(base, []).append(pair)
+                for mint, pairs in grouped.items():
+                    chain = chain_of_address(mint) or "solana"
+                    best = (best_solana_pair(pairs) if chain == "solana"
+                            else best_pair_for_chain(pairs, "bsc"))
+                    if best and best.get("priceUsd"):
+                        prices[mint] = float(best["priceUsd"])
+            except Exception:
+                pass
+        report = {"candidates": [], "opened": [],
+                  "closed": engine.update_positions(prices),
+                  "errors": [], "prices": prices,
+                  "stats": engine.stats(prices)}
+        if save:
+            save_state(state)
+        return report
     candidates = scan_once(cfg, state, client)
     report = {"candidates": candidates, "opened": [], "closed": [], "errors": []}
 
