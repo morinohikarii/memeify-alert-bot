@@ -681,10 +681,26 @@
     }
   }
 
+  function renderMajors(d) {
+    var sec = $("majors-section"), list = $("majors-list");
+    if (!sec || !list || d.mode !== "majors" || !d.majors) return;
+    sec.style.display = "";
+    var names = {BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",BNB:"BNB",XRP:"XRP",DOGE:"Dogecoin",ADA:"Cardano",TRX:"TRON",LINK:"Chainlink",AVAX:"Avalanche",SUI:"Sui",DOT:"Polkadot",LTC:"Litecoin",BCH:"Bitcoin Cash",NEAR:"NEAR",UNI:"Uniswap",ATOM:"Cosmos",ETC:"Ethereum Classic",XLM:"Stellar",FIL:"Filecoin"};
+    list.innerHTML = Object.keys(names).filter(function (s) { return d.majors[s]; }).map(function (s) {
+      var m = d.majors[s], up = m.change24h_pct >= 0;
+      return "<div class='row' style='justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border,#eee)'>" +
+        "<a href='/chart?symbol=" + s + "' style='font-weight:600'>" + (up ? "🟢" : "🔴") + " " + names[s] + " ($" + s + ")</a>" +
+        "<span class='tnum'>$" + Number(m.price).toLocaleString(undefined,{maximumFractionDigits:2}) +
+        " <b style='color:" + (up ? "#0a7d55" : "#d43a2f") + "'>" + (up ? "+" : "") + Number(m.change24h_pct).toFixed(2) + "%</b></span></div>";
+    }).join("");
+    var inp = $("buy-mint-input");
+    if (inp) inp.placeholder = "BTC / ETH / SOL …";
+  }
+
   function loadMe() {
     if (!COMPACT || !initData) return Promise.resolve(null);
     return api("/api/me").then(function (d) {
-      if (d.ok) renderMe(d);
+      if (d.ok) { renderMe(d); renderMajors(d); }
       else { var n = $("me-note"); if (n) n.innerHTML = "<span class='note err'>" + esc(tf("err_prefix", { e: d.error || "?" })) + "</span>"; }
       return d;
     }).catch(function () { return null; });
