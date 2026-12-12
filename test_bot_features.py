@@ -221,7 +221,7 @@ class TestReportAndScheduler(unittest.TestCase):
         self.assertIn("گزارش روزانه", text)
         self.assertIn("جدول لیگ", text)
         self.assertIn("ایتاچی", text)
-        # On a host with Itachi ledgers they exist (real numbers shown); elsewhere
+        # On SG the Itachi ledgers exist (real numbers shown); locally
         # they don't (graceful "not available" line). Either is correct.
         self.assertTrue("در دسترس نیست" in text or "Itachi v1" in text)
 
