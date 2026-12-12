@@ -3,7 +3,7 @@
 Run with: python3 test_pump_listener.py
 
 Uses REAL RPC responses saved in fixtures/ (captured live from
-solana-rpc.publicnode.com on 2026-12-10) plus a fake
+solana-rpc.publicnode.com via the SG server on 2026-12-10) plus a fake
 RPC client, so no network is needed. A synthetic create transaction is
 built byte-by-byte only to exercise the create-detection logic; the
 discriminator and account layout it uses were verified against the
