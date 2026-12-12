@@ -102,6 +102,70 @@ def _grid(buttons, per_row=4):
             for i in range(0, len(buttons), per_row)]
 
 
+def fetch_candles_best(cfg, mint, tf="15m", candle_fn=None):
+    """Try requested tf, then finer tfs, until >=30 candles (fresh
+    memecoins often only have 1m/5m history)."""
+    fn = candle_fn or fetch_candles_for
+    candles = fn(cfg, mint, tf)
+    if candles and len(candles) >= 30:
+        return candles
+    for alt in ("5m", "1m", "1h"):
+        if alt == tf:
+            continue
+        try:
+            got = fn(cfg, mint, alt)
+        except Exception:
+            got = None
+        if got and len(got) > len(candles or []):
+            candles = got
+        if candles and len(candles) >= 30:
+            break
+    return candles
+
+
+def meta_for(cfg, state, mint):
+    """DexScreener snapshot meta for fresh-token fallback analysis."""
+    meta = {}
+    for item in reversed((state or {}).get("recent_alerts") or []):
+        if item.get("mint") == mint:
+            if item.get("radar_score") is not None:
+                meta["radar_score"] = item["radar_score"]
+            if item.get("price_usd"):
+                meta["price_usd"] = item["price_usd"]
+            break
+    try:
+        client = LiveClient(cfg)
+        pair = best_solana_pair(client.token_pairs(mint) or [])
+        if pair:
+            chg = pair.get("priceChange") or {}
+            vol = pair.get("volume") or {}
+            txns = (pair.get("txns") or {}).get("h24") or {}
+            meta.update({
+                "price_usd": float(pair["priceUsd"])
+                if pair.get("priceUsd") else meta.get("price_usd"),
+                "change_m5": chg.get("m5"), "change_h1": chg.get("h1"),
+                "change_h24": chg.get("h24"),
+                "liquidity_usd": (pair.get("liquidity") or {}).get("usd"),
+                "market_cap_usd": pair.get("marketCap") or pair.get("fdv"),
+                "volume_h24_usd": vol.get("h24"),
+                "buys_h24": txns.get("buys"),
+                "sells_h24": txns.get("sells"),
+            })
+            created = pair.get("pairCreatedAt")
+            if created:
+                meta["pair_age_hours"] = round(
+                    (time.time() * 1000 - created) / 3600000, 1)
+            if meta.get("radar_score") is None:
+                from rug_radar import score_mint
+                scored = score_mint(client, mint, has_profile=False,
+                                    boosted=False)
+                if scored and not scored.get("error"):
+                    meta["radar_score"] = scored.get("score")
+    except Exception:
+        pass
+    return meta
+
+
 def analysis_picker(cfg, state, uid, lang="fa"):
     choices = coin_choices(cfg, state, uid)
     buttons = [{"text": f"🔍 {sym}", "callback_data": f"ana:{mint}"}
@@ -120,9 +184,13 @@ def analysis_picker(cfg, state, uid, lang="fa"):
 def analysis_payload(cfg, state, mint, lang="fa", tf="15m",
                      candle_fn=None):
     """(png_bytes|None, text) for one coin/token analysis."""
-    candles = (candle_fn or fetch_candles_for)(cfg, mint, tf)
+    candles = fetch_candles_best(cfg, mint, tf, candle_fn)
     symbol = symbol_for(cfg, state, mint)
     result = indicators.analyze(candles or [], symbol)
+    if not result.get("ok"):
+        meta = meta_for(cfg, state, mint)
+        meta["candles"] = len(candles or [])
+        result = indicators.analyze_snapshot(symbol, meta)
     text = indicators.format_analysis(result, lang, tf)
     png = None
     if result.get("ok"):
@@ -218,11 +286,15 @@ def ai_payload(cfg, state, uid, mint, lang="fa", tf="15m",
     mint = resolve_coin_arg(cfg, state, mint)
     if not ai_analysis.has_key(cfg, base_dir or BASE_DIR):
         return ai_analysis.at(lang, "ai_coming_soon")
-    candles = (candle_fn or fetch_candles_for)(cfg, mint, tf)
+    candles = fetch_candles_best(cfg, mint, tf, candle_fn)
     symbol = symbol_for(cfg, state, mint)
     result = indicators.analyze(candles or [], symbol)
     if not result.get("ok"):
-        return indicators.it(lang, "not_enough")
+        meta = meta_for(cfg, state, mint)
+        meta["candles"] = len(candles or [])
+        result = indicators.analyze_snapshot(symbol, meta)
+        if not result.get("ok"):
+            return indicators.it(lang, "not_enough")
     change, volume, radar, liquidity = (extras_fn or _ai_extras)(
         cfg, state, mint)
     snapshot = ai_analysis.build_snapshot(
