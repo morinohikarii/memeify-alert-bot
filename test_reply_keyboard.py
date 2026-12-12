@@ -1,4 +1,7 @@
-"""Persistent reply keyboard + clickable trade cards (12 Dec 2026)."""
+"""Single-button reply keyboard + clickable trade cards (12 Dec 2026).
+
+One big «🚩 برو به پنل» button, not an 8-button grid.
+"""
 import os
 import unittest
 
@@ -19,30 +22,30 @@ class TestReplyKeyboard(unittest.TestCase):
         self.assertIsNone(botmod.reply_action("hello"))
         self.assertIsNone(botmod.reply_action(""))
 
-    def test_structure_persistent_two_per_row(self):
-        kb = botmod.reply_keyboard("fa", panel_url=PANEL)
-        self.assertTrue(kb["resize_keyboard"])
-        self.assertTrue(kb["is_persistent"])
-        self.assertEqual([len(r) for r in kb["keyboard"]], [2, 2, 2, 2])
-        labels = [b["text"] for row in kb["keyboard"] for b in row]
-        self.assertEqual(labels, [t("fa", "rk_" + a)
-                                  for a in botmod.REPLY_ACTIONS])
+    def test_structure_single_full_width_button(self):
+        for lang in LANGS:
+            kb = botmod.reply_keyboard(lang, panel_url=PANEL)
+            self.assertTrue(kb["resize_keyboard"])
+            self.assertTrue(kb["is_persistent"])
+            self.assertEqual([len(r) for r in kb["keyboard"]], [1])
+            self.assertEqual(kb["keyboard"][0][0]["text"],
+                             t(lang, "rk_panel"))
+        self.assertEqual(botmod.REPLY_ACTIONS, ("panel",))
+        self.assertEqual(t("fa", "rk_panel"), "🚩 برو به پنل")
 
-    def test_web_app_buttons_when_panel_configured(self):
+    def test_web_app_button_when_panel_configured(self):
         kb = botmod.reply_keyboard("en", panel_url=PANEL)
         self.assertEqual(kb["keyboard"][0][0]["web_app"]["url"], PANEL)
-        self.assertEqual(kb["keyboard"][0][1]["web_app"]["url"],
-                         "https://panel.example.com/chart")
-        for row in kb["keyboard"][1:]:
-            for btn in row:
-                self.assertNotIn("web_app", btn)
 
     def test_plain_fallback_without_panel_url(self):
         kb = botmod.reply_keyboard("fa", panel_url="")
-        for row in kb["keyboard"]:
-            for btn in row:
-                self.assertEqual(set(btn), {"text"})
+        self.assertEqual(kb["keyboard"], [[{"text": t("fa", "rk_panel")}]])
         self.assertEqual(botmod.chart_url(""), "")
+
+    def test_old_grid_labels_no_longer_map(self):
+        for label in ("📈 نمودار", "💸 سبد من", "🏆 لیگ", "🔔 هشدارها",
+                      "📱 پنل و مینی‌اپ"):
+            self.assertIsNone(botmod.reply_action(label), label)
 
     def test_no_reply_keyboard_remove_anywhere(self):
         base = os.path.dirname(os.path.abspath(__file__))
