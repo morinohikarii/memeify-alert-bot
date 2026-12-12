@@ -170,3 +170,7 @@ MIT — free to use, copy and modify.
 ## لایسنس
 
 MIT — استفاده، کپی و تغییر آزاد است.
+
+## Dual instance (12 December 2026)
+
+The same code can run under two bot handles (primary + secondary), each in its own directory with its own `token.txt`, `config.json` and `data/state.json` — state is never shared. One panel serves both: set `"extra_instances": [{"name": "secondary", "dir": "../meme-alert-bot-2"}]` in the primary config; mini-app initData is validated against every instance token and trades/portfolios route to the matched instance's state. The secondary sets `"notify_admin": false` so admin broadcast alerts, the daily report and the weekly league card come only from the primary, while secondary users still get their own alerts.
