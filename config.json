@@ -116,5 +116,16 @@
     "rsi_overbought": 70,
     "rsi_oversold": 30
   },
-  "admin_user_id": 0
+  "admin_user_id": 0,
+  "ai": {
+    "_comment": "AI analysis (🤖 button + /aianalysis). Key ONLY in ai_key.txt next to bot.py (chmod 600), never here. provider gemini (free AI Studio key) or openai (any OpenAI-compatible base_url). Optional fallback: {provider, base_url, model, key_file}.",
+    "enabled": true,
+    "provider": "gemini",
+    "model": "gemini-2.0-flash",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta",
+    "key_file": "ai_key.txt",
+    "daily_limit": 5,
+    "cache_minutes": 15,
+    "timeout_seconds": 30
+  }
 }
