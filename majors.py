@@ -80,6 +80,8 @@ def fetch_tickers(fetch=None):
                     "price": float(row["lastPrice"]),
                     "change24h_pct": float(row["priceChangePercent"]),
                     "volume_usd": float(row.get("quoteVolume") or 0),
+                    "high24h": float(row["highPrice"]) if row.get("highPrice") else None,
+                    "low24h": float(row["lowPrice"]) if row.get("lowPrice") else None,
                 }
         return out
     return _cached("tickers", 60, _fetch) or {}
@@ -203,7 +205,7 @@ TEXT = {
         "disclaimer": "⚠️ سیگنال آموزشی/تمرینی با پول مجازی است، توصیه‌ی مالی نیست.",
         "summary_title": "🏦 خلاصه‌ی بازار امروز (کوین‌های اصلی):",
         "buy_usage": "استفاده: /buy BTC 50 — نماد کوین اصلی و مبلغ مجازی",
-        "manual_help": "💸 ترید دستی کوین‌های اصلی:\n/buy BTC 50 — خرید مجازی بیت‌کوین\n/sell BTC all — فروش\nنمادها: " + "، ".join(SYMBOLS),
+        "manual_help": "💸 ترید دستی کوین‌های اصلی:\n/buy BTC 50 — خرید مجازی بیت‌کوین\n/sell BTC all — فروش\nحداکثر هر ترید ۱۰٬۰۰۰ دلار.\nنمادها: " + "، ".join(SYMBOLS),
     },
     "en": {
         "title": "🏦 Major coins market (virtual money)",
@@ -219,7 +221,7 @@ TEXT = {
         "disclaimer": "⚠️ Educational/paper signal with virtual money, not financial advice.",
         "summary_title": "🏦 Today's market summary (major coins):",
         "buy_usage": "Usage: /buy BTC 50 — major coin symbol and virtual amount",
-        "manual_help": "💸 Manual major-coin trading:\n/buy BTC 50 — paper-buy Bitcoin\n/sell BTC all — sell\nSymbols: " + ", ".join(SYMBOLS),
+        "manual_help": "💸 Manual major-coin trading:\n/buy BTC 50 — paper-buy Bitcoin\n/sell BTC all — sell\nMax $10,000 per trade.\nSymbols: " + ", ".join(SYMBOLS),
     },
     "ru": {
         "title": "🏦 Рынок основных монет (виртуальные деньги)",
@@ -235,7 +237,7 @@ TEXT = {
         "disclaimer": "⚠️ Учебный/бумажный сигнал на виртуальные деньги, не финансовый совет.",
         "summary_title": "🏦 Сводка рынка за сегодня (основные монеты):",
         "buy_usage": "Использование: /buy BTC 50 — символ основной монеты и виртуальная сумма",
-        "manual_help": "💸 Ручная торговля основными монетами:\n/buy BTC 50 — бумажная покупка Bitcoin\n/sell BTC all — продажа\nСимволы: " + ", ".join(SYMBOLS),
+        "manual_help": "💸 Ручная торговля основными монетами:\n/buy BTC 50 — бумажная покупка Bitcoin\n/sell BTC all — продажа\nМаксимум $10,000 за сделку.\nСимволы: " + ", ".join(SYMBOLS),
     },
     "zh": {
         "title": "🏦 主流币市场（虚拟资金）",
@@ -251,7 +253,7 @@ TEXT = {
         "disclaimer": "⚠️ 教育/模拟信号，使用虚拟资金，不是投资建议。",
         "summary_title": "🏦 今日市场摘要（主流币）：",
         "buy_usage": "用法：/buy BTC 50 — 主流币代码和虚拟金额",
-        "manual_help": "💸 主流币手动交易：\n/buy BTC 50 — 模拟买入比特币\n/sell BTC all — 卖出\n代码：" + "、".join(SYMBOLS),
+        "manual_help": "💸 主流币手动交易：\n/buy BTC 50 — 模拟买入比特币\n/sell BTC all — 卖出\n每笔最高 10,000 美元。\n代码：" + "、".join(SYMBOLS),
     },
 }
 
