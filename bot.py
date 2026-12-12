@@ -67,6 +67,8 @@ except Exception:  # pragma: no cover
     set_position_rules = None
 import pnl_card  # noqa: E402
 import bot_features  # noqa: E402
+import bot_signals  # noqa: E402
+import indicators  # noqa: E402
 import bsc_scanner  # noqa: E402
 import copytrade  # noqa: E402
 import graduation  # noqa: E402
@@ -375,6 +377,10 @@ def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False,
               "callback_data": "leaderboard"},
              {"text": t(lang, "btn_journal"), "callback_data": "journal"}],
             [{"text": t(lang, "btn_manual"), "callback_data": "manual"}],
+            [{"text": indicators.it(lang, "btn_analysis"),
+              "callback_data": "analysis", "style": "primary"},
+             {"text": indicators.it(lang, "btn_signals"),
+              "callback_data": "signals"}],
             [{"text": t(lang, "btn_report"), "callback_data": "report"},
              {"text": t(lang, "btn_pnlcard"),
               "callback_data": "pnlcard"}],
@@ -402,6 +408,10 @@ def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False,
           "callback_data": "copytrade"},
          {"text": t(lang, "btn_journal"), "callback_data": "journal"}],
         [{"text": t(lang, "btn_manual"), "callback_data": "manual"}],
+        [{"text": indicators.it(lang, "btn_analysis"),
+          "callback_data": "analysis", "style": "primary"},
+         {"text": indicators.it(lang, "btn_signals"),
+          "callback_data": "signals"}],
         [{"text": t(lang, "btn_report"), "callback_data": "report"},
          {"text": t(lang, "btn_pnlcard"), "callback_data": "pnlcard"}],
         [{"text": t(lang, "btn_limits"), "callback_data": "limits"},
@@ -1769,6 +1779,15 @@ def main():
                         show(text + "\n\n" + rest,
                                 smartcandidates_keyboard(pending, lang)
                                 if pending else kb)
+                elif data in ("analysis", "signals") or data.startswith(
+                        ("ana:", "sig:")):
+                    _res = bot_signals.handle_callback(
+                        cfg, state, chat_id, data, lang)
+                    save_state(state)
+                    if _res and _res[0] == "photo":
+                        tg.send_photo(chat_id, _res[1], _res[2], _res[3])
+                    elif _res:
+                        show(_res[0], _res[1])
                 elif data == "copytrade" or data.startswith(
                         ("copy:", "risk:", "whale:", "grad:")):
                     if data != "copytrade":
@@ -2027,6 +2046,38 @@ def main():
                         lang, "alerts_status",
                         state=t(lang, "on" if state.get("alerts_on", True)
                                 else "off")), kb)
+            elif cmd == "/analysis":
+                _mint = parts[1] if len(parts) > 1 else ""
+                if not _mint:
+                    _txt, _markup = bot_signals.analysis_picker(
+                        cfg, state, chat_id, lang)
+                    tg.send(chat_id, _txt, _markup)
+                else:
+                    _png, _txt = bot_signals.analysis_payload(
+                        cfg, state, _mint, lang)
+                    if _png:
+                        tg.send_photo(chat_id, _png, _txt, kb)
+                    else:
+                        tg.send(chat_id, _txt, kb)
+            elif cmd == "/signals":
+                _txt, _markup = bot_signals.signals_screen(
+                    cfg, state, chat_id, lang)
+                tg.send(chat_id, _txt, _markup)
+            elif cmd == "/backtest":
+                _sym = (parts[1] if len(parts) > 1 else "BTC")
+                _preset = (parts[2] if len(parts) > 2
+                           else "rsi_oversold_buy")
+                _p = indicators.PRESETS.get(_preset)
+                if _p is None:
+                    tg.send(chat_id, "/backtest BTC rsi_oversold_buy\n"
+                            + "\n".join(indicators.PRESETS), kb)
+                else:
+                    _candles = bot_signals.fetch_candles_for(
+                        cfg, _sym, "1h")
+                    _result = indicators.backtest(
+                        _candles or [], _p["conditions"], _p["logic"])
+                    tg.send(chat_id, indicators.format_backtest(
+                        _result, _sym.upper(), _preset, lang, "1h"), kb)
             elif cmd in ("/copytrade", "/risk"):
                 text, markup = bot_features.copytrade_screen(
                     cfg, state, chat_id, lang)
@@ -2337,6 +2388,15 @@ def main():
                     save_state(state)
             except Exception as exc:
                 print(f"smart discovery error: {exc}")
+        # signal-builder rules (edge-triggered + cooldown inside)
+        try:
+            _sig_events = bot_signals.run_signal_cycle(
+                cfg, state, tg,
+                lambda _uid: push_lang(cfg, state, _uid))
+            if _sig_events:
+                save_state(state)
+        except Exception as exc:
+            print(f"signal rules error: {exc}")
         # whale-buy + graduation alerts (meme mode only)
         try:
 
