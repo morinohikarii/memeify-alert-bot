@@ -1027,6 +1027,7 @@ def cmd_limit(cfg, state, user_id, parts, client=None, lang="fa"):
         if err:
             return f"❌ {translate_error(err, lang)}"
         symbol = quote.get("symbol") or "?"
+        mint = quote.get("mint") or mint
         try:
             usd = float(parts[3])
         except ValueError:
@@ -1098,7 +1099,7 @@ def cmd_palert(cfg, state, user_id, parts, client=None, lang="fa"):
         return f"❌ {translate_error(err, lang)}"
     direction = "above" if target > quote["price_usd"] else "below"
     pf = get_user_portfolio(state, user_id, cfg)
-    alert, err = orders.add_price_alert(cfg, pf, mint,
+    alert, err = orders.add_price_alert(cfg, pf, quote.get("mint") or mint,
                                         quote.get("symbol") or "?",
                                         target, direction)
     if err:
