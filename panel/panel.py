@@ -108,6 +108,12 @@ try:  # orders engine (limit orders / price alerts / settings)
     import orders as orders_mod  # noqa: E402
 except Exception:  # not deployed yet — endpoints answer 501, panel stays up
     orders_mod = None
+import pnl_card  # noqa: E402
+try:
+    from i18n import get_user_language, t as _t  # noqa: E402
+except Exception:  # pragma: no cover
+    get_user_language = None
+    _t = None
 from rug_radar import score_mint  # noqa: E402
 from scanner import LiveClient, best_solana_pair  # noqa: E402
 from storage import (ADMIN_USER_ID, load_config, load_state,
@@ -196,6 +202,61 @@ def fresh_for(instance):
     """Fresh (config, state) for one instance."""
     return (load_config(instance["config_path"]),
             load_state(instance["state_path"]))
+
+
+def send_pnl_card_photo(instance, cfg, state, uid, trade):
+    """Auto-send the PnL card after a full close via the mini-app.
+
+    Uses the matched instance's own bot token, so the card arrives
+    from the bot whose portfolio just closed. Partial sells get no
+    card; on a notify_admin=false instance the admin gets none.
+    Best-effort: any failure returns False, never breaks the sell.
+    """
+    try:
+        if not trade or trade.get("reason") == "manual_partial":
+            return False
+        pf = get_user_portfolio(state, uid, cfg)
+        if any(p.get("mint") == trade.get("mint")
+               for p in pf.get("positions", []) or []):
+            return False  # position still open -> partial
+        admin_id = str(cfg.get("admin_user_id") or ADMIN_USER_ID)
+        if str(uid) == admin_id and not cfg.get("notify_admin", True):
+            return False
+        token = load_token(instance["token_path"])
+        if not token:
+            return False
+        lang = "fa"
+        if get_user_language is not None:
+            lang = ("fa" if str(uid) == admin_id
+                    else get_user_language(state, uid))
+        if _t is not None:
+            caption = _t(lang, "pnlcard_caption",
+                         symbol=trade.get("symbol"),
+                         pnl=float(trade.get("pnl_usd") or 0),
+                         pct=float(trade.get("pnl_pct") or 0))
+        else:
+            caption = f"{trade.get('symbol')} Memeify · virtual/paper"
+        png = pnl_card.render_pnl_card(trade)
+        boundary = "----memeify-pnl-card"
+        body = b""
+        for name, value in (("chat_id", str(uid)),
+                            ("caption", caption)):
+            body += (f"--{boundary}\r\n"
+                     f'Content-Disposition: form-data; name="{name}"'
+                     f"\r\n\r\n{value}\r\n").encode("utf-8")
+        body += (f"--{boundary}\r\n"
+                 'Content-Disposition: form-data; name="photo"; '
+                 'filename="pnl-card.png"\r\n'
+                 "Content-Type: image/png\r\n\r\n").encode("utf-8")
+        body += png + f"\r\n--{boundary}--\r\n".encode("utf-8")
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/sendPhoto", data=body,
+            headers={"Content-Type":
+                     f"multipart/form-data; boundary={boundary}"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return bool(json.load(resp).get("ok"))
+    except Exception:
+        return False
 
 
 def auth_instance(init_data, cfg=None):
@@ -1599,6 +1660,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": err})
             return
         self._save(state, self._inst)
+        # PnL card auto-send on full close (best-effort, own bot)
+        send_pnl_card_photo(self._inst, cfg, state, uid, trade)
         payload = self._me_payload(cfg, pf, state)
         payload["trade"] = trade
         self._send_json(200, payload)
