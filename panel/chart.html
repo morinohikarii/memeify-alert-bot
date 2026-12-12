@@ -66,6 +66,7 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
     box-shadow:0 1px 4px rgba(0,0,0,.12)}
   /* stats header */
   .tok-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .tok-head-left{display:flex;align-items:center;gap:10px;min-width:0}
   .tok-sym{font-size:20px;font-weight:800}
   .tok-name{font-size:14px;color:var(--dim)}
   .tok-price{font-size:26px;font-weight:800;line-height:1.1}
@@ -257,9 +258,13 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   <div id="pane-memes">
     <section class="card" id="stats-card">
       <div class="tok-head">
-        <div>
-          <div class="tok-sym" id="tok-symbol">…</div>
-          <div class="tok-name" id="tok-name"></div>
+        <div class="tok-head-left">
+          <img class="tok-icon-lg" id="tok-icon" alt="" style="display:none"
+               referrerpolicy="no-referrer" onerror="this.style.display='none'">
+          <div>
+            <div class="tok-sym" id="tok-symbol">…</div>
+            <div class="tok-name" id="tok-name"></div>
+          </div>
         </div>
         <div style="text-align:end">
           <div class="tok-price tnum" id="tok-price">…</div>
