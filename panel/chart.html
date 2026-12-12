@@ -229,6 +229,13 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   .link-chip{color:var(--accent);text-decoration:none}
   .boost-caution{display:inline-block;background:#d29922;color:#1a1200;
     border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800}
+
+  .bias-badge{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;margin-top:6px}
+  .bias-badge.bullish{background:rgba(10,125,85,.15);color:var(--gain)}
+  .bias-badge.bearish{background:rgba(212,58,47,.15);color:var(--loss)}
+  .bias-badge.neutral{background:rgba(196,128,32,.15);color:#b45309}
+  .sig-cond{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .sig-cond select,.sig-cond input{flex:1;min-width:120px;padding:9px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text)}
 </style>
 </head>
 <body>
@@ -288,6 +295,13 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
         <button type="button" data-ind="ma7">MA7</button>
         <button type="button" data-ind="ma25">MA25</button>
         <button type="button" data-ind="rsi">RSI</button>
+        <button type="button" data-ind="ema">EMA 9/21</button>
+        <button type="button" data-ind="bb">Bollinger</button>
+        <button type="button" data-ind="macd">MACD</button>
+        <button type="button" data-ind="stoch">Stochastic</button>
+        <button type="button" data-ind="vwap">VWAP</button>
+        <button type="button" data-ind="sr">S/R</button>
+        <button type="button" data-ind="patterns">Patterns</button>
       </div>
       <div class="ind-legend" id="ind-legend" style="display:none"></div>
       <div class="ohlc" id="ohlc-line"></div>
@@ -295,6 +309,20 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
         <canvas id="chart-canvas"></canvas>
         <div class="chart-msg" id="chart-msg" style="display:none"></div>
       </div>
+    </section>
+
+    
+    <section class="card" id="analysis-card">
+      <h2 id="analysis-title">🔍 تحلیل تکنیکال</h2>
+      <span id="bias-badge" class="bias-badge" style="display:none"></span>
+      <div id="analysis-box" class="sub" style="white-space:pre-line;margin-top:10px">…</div>
+      <p style="margin:12px 0 0"><a class="ext-link" id="analysis-card-link" href="#" download="analysis.png" style="display:none"></a></p>
+    </section>
+
+    <section class="card" id="signals-card">
+      <h2 id="signals-title">🧠 سیگنال‌ساز</h2>
+      <p class="sub" id="signals-sub"></p>
+      <div id="signals-box"></div>
     </section>
 
     <section class="card" id="order-card">
