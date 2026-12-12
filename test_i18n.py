@@ -77,7 +77,8 @@ class TestLocalizedBotText(unittest.TestCase):
         picker_callbacks = [b["callback_data"]
                             for row in picker["inline_keyboard"] for b in row]
         self.assertEqual(picker_callbacks,
-                         ["lang:fa", "lang:en", "lang:ru", "lang:zh"])
+                         ["lang:fa", "lang:en", "lang:ru", "lang:zh",
+                          "start_menu"])  # + back row (edit-in-place nav)
 
     def test_portfolio_trades_manual_filters_watch(self):
         self.assertIn("Paper portfolio",
