@@ -286,10 +286,10 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   <section class="card">
     <h2>آزمایشگاه ارتقا — نسخه بهتر بات</h2>
     <p class="sub">ایده‌های ارتقا برای نسخه‌ی بهتر؛ هیچ‌کدام روی بات اعمال نشده‌اند و تا وقتی خودت تأیید نکنی، بات با همین قوانین فعلی کار می‌کند.</p>
-    <div class="up"><h3><span class="n">۱.</span> فیکس فیلتر bonding-curve</h3><p>فیلترها کوین‌های تازه‌ی bonding-curve را رد می‌کنند چون بزرگ‌ترین هولدر (خود منحنی) بالای سقف ۲۰٪ است و نقدینگی دلاری ندارند؛ فیکس: پذیرش pump_fun، حذف حساب استخر از تمرکز، و امتیاز جزئی برای منحنی.</p><span class="status">اعمال نشده — منتظر تأیید ادمین</span></div>
+    <div class="up"><h3><span class="n">۱.</span> فیکس فیلتر bonding-curve</h3><p>فیلترها کوین‌های تازه‌ی bonding-curve را رد می‌کنند چون بزرگ‌ترین هولدر (خود منحنی) بالای سقف ۲۰٪ است و نقدینگی دلاری ندارند؛ فیکس: پذیرش pump_fun، حذف حساب استخر از تمرکز، و امتیاز جزئی برای منحنی.</p><span class="status">اعمال نشده — منتظر تأیید موری</span></div>
     <div class="up"><h3><span class="n">۲.</span> حد سود پلکانی + حد ضرر متحرک</h3><p>به‌جای حد سود ثابت ۵۰٪، با رشد قیمت حد ضرر بالا کشیده می‌شود تا سود حفظ شود و روندهای بزرگ جا نمانند.</p></div>
     <div class="up"><h3><span class="n">۳.</span> امتیاز هولدر واقعی به‌جای پروکسی</h3><p>الان تمرکز هولدرها از داده‌ی RugCheck می‌آید؛ با یک RPC پایدار سولانا می‌شود سن کیف پول سازنده و هولدر واقعی را حساب کرد.</p></div>
-    <div class="up"><h3><span class="n">۴.</span> کپی‌ترید اسمارت‌مانی</h3><p>خریدهای کیف‌پول‌های منتخب ردیابی و هشدار داده می‌شوند؛ برای روشن‌شدن نیاز به آدرس کیف‌پول‌های ادمین دارد.</p></div>
+    <div class="up"><h3><span class="n">۴.</span> کپی‌ترید اسمارت‌مانی</h3><p>خریدهای کیف‌پول‌های منتخب ردیابی و هشدار داده می‌شوند؛ برای روشن‌شدن نیاز به آدرس کیف‌پول‌های موری دارد.</p></div>
   </section>
 
   <section class="card">
@@ -351,6 +351,39 @@ document.documentElement.lang=c;document.documentElement.dir=(c==="fa"?"rtl":"lt
   </section>
 
   <footer>⚠️ فقط تمرین — سود تضمین‌شده نیست. هیچ کیف‌پول یا کلید خصوصی‌ای وصل نیست. <span id="alerts-state"></span><br><span class="note" id="refresh-note"></span></footer>
+
+  <section class="card" id="lb-section">
+    <h2>🏅 لیدربورد عمومی و مسابقه‌ی هفتگی</h2>
+    <p class="small dim" id="lb-contest">…</p>
+    <div id="lb-rows" class="small">…</div>
+    <p class="small dim">شرکت اختیاری است؛ فقط اسم نمایشی نشان داده می‌شود، نه آیدی. جایزه فقط نشان مجازی 🏆 است. برای شرکت از دکمه‌ی «🏅 لیدربورد عمومی» در ربات استفاده کن.</p>
+    <h2 style="margin-top:1em">📓 ژورنال ترید من</h2>
+    <div id="journal-box" class="small dim">در مینی‌اپ تلگرام ژورنال خودت را می‌بینی.</div>
+  </section>
+<script>
+(function(){
+  function esc(x){return String(x==null?"":x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+  fetch("/api/leaderboard?period=weekly").then(function(r){return r.json();}).then(function(d){
+    var c=d.contest||{};
+    document.getElementById("lb-contest").textContent="🏆 شرکت‌کننده: "+(c.participants||0)+(c.last_winner?" · قهرمان هفته‌ی قبل: "+c.last_winner.display_name+" ("+Number(c.last_winner.pnl_pct).toFixed(2)+"%)":"");
+    var rows=d.rows||[];
+    document.getElementById("lb-rows").innerHTML=rows.length?rows.map(function(r){
+      return "<div>"+r.rank+". "+esc(r.badge||"")+" "+esc(r.display_name)+" — "+(r.pnl_pct>=0?"+":"")+Number(r.pnl_pct).toFixed(2)+"% ("+r.trades+")"+(r.is_you?" ← تو":"")+"</div>";
+    }).join(""):"هنوز کسی وارد لیدربورد نشده.";
+  }).catch(function(){});
+  var tg=window.Telegram&&window.Telegram.WebApp;
+  if(tg&&tg.initData){
+    fetch("/api/journal?limit=5",{headers:{"X-Telegram-Init-Data":tg.initData}})
+    .then(function(r){return r.json();}).then(function(d){
+      if(!d.ok)return;
+      var s=d.summary||{};
+      var html="<div>"+(s.count||0)+" ترید بسته — برد "+Math.round(s.win_rate_pct||0)+"%، میانگین "+Number(s.avg_pnl_pct||0).toFixed(2)+"%</div>";
+      html+=(d.entries||[]).map(function(e){return "<div>• "+esc(e.symbol||"?")+" — "+esc(e.reason||"⏭")+(e.pnl_pct!=null?" ("+Number(e.pnl_pct).toFixed(2)+"%)":"")+"</div>";}).join("");
+      document.getElementById("journal-box").innerHTML=html;
+    }).catch(function(){});
+  }
+})();
+</script>
 </main>
 <script>window.MEMEIFY_COMPACT = true;</script>
 <script src="/static/dashboard.js"></script>
