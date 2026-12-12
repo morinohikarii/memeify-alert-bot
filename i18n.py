@@ -170,7 +170,7 @@ TEXT = {
         "league_subtitle": "همه با همون سیگنال‌ها ترید می‌کنن؛ فقط سبک ریسک فرق داره:",
         "league_line": "{medal} {name} — ارزش: ${equity:,.2f} ({ret:+.2f}٪) | ترید: {trades} وین‌ریت: {rate}% | باز: {open}",
         "league_reset_hint": "ریست هفتگی: /league reset",
-        "strategy_admin": "👤 ادمین (تو)", "strategy_conservative": "🛡️ محافظه‌کار",
+        "strategy_mori": "👤 موری (تو)", "strategy_conservative": "🛡️ محافظه‌کار",
         "strategy_balanced": "⚖️ متعادل", "strategy_aggressive": "🔥 پرریسک",
         "band_safe": "نسبتاً امن", "band_caution": "احتیاط", "band_danger": "خطرناک",
         "score_title": "{emoji} رادار راگ — {name} (${symbol})",
@@ -284,7 +284,7 @@ TEXT = {
         "league_subtitle": "Everyone trades the same signals; only the risk style differs:",
         "league_line": "{medal} {name} — value: ${equity:,.2f} ({ret:+.2f}%) | trades: {trades} win rate: {rate}% | open: {open}",
         "league_reset_hint": "Weekly reset: /league reset",
-        "strategy_admin": "👤 Admin (you)", "strategy_conservative": "🛡️ Conservative",
+        "strategy_mori": "👤 Mori (you)", "strategy_conservative": "🛡️ Conservative",
         "strategy_balanced": "⚖️ Balanced", "strategy_aggressive": "🔥 Aggressive",
         "band_safe": "relatively safe", "band_caution": "caution", "band_danger": "dangerous",
         "score_title": "{emoji} Rug radar — {name} (${symbol})",
@@ -398,7 +398,7 @@ TEXT = {
         "league_subtitle": "Все торгуют по одинаковым сигналам; отличается только стиль риска:",
         "league_line": "{medal} {name} — стоимость: ${equity:,.2f} ({ret:+.2f}%) | сделки: {trades} винрейт: {rate}% | открыто: {open}",
         "league_reset_hint": "Еженедельный сброс: /league reset",
-        "strategy_admin": "👤 Admin (вы)", "strategy_conservative": "🛡️ Консервативная",
+        "strategy_mori": "👤 Mori (вы)", "strategy_conservative": "🛡️ Консервативная",
         "strategy_balanced": "⚖️ Сбалансированная", "strategy_aggressive": "🔥 Агрессивная",
         "band_safe": "относительно безопасно", "band_caution": "осторожно", "band_danger": "опасно",
         "score_title": "{emoji} Радар rug — {name} (${symbol})",
@@ -512,7 +512,7 @@ TEXT = {
         "league_subtitle": "所有人都使用相同信号交易；只有风险风格不同：",
         "league_line": "{medal} {name} — 价值：${equity:,.2f} ({ret:+.2f}%) | 交易：{trades} 胜率：{rate}% | 持仓：{open}",
         "league_reset_hint": "每周重置：/league reset",
-        "strategy_admin": "👤 管理员（你）", "strategy_conservative": "🛡️ 保守型",
+        "strategy_mori": "👤 Mori（你）", "strategy_conservative": "🛡️ 保守型",
         "strategy_balanced": "⚖️ 平衡型", "strategy_aggressive": "🔥 激进型",
         "band_safe": "相对安全", "band_caution": "谨慎", "band_danger": "危险",
         "score_title": "{emoji} Rug 雷达 — {name} (${symbol})",
@@ -527,6 +527,15 @@ TEXT = {
         "smart_warning": "⚠️ 这只是提醒——没有自动买入。请先自行检查。",
     },
 }
+
+# Feature texts (copy-trading/risk, whale/graduation, leaderboard/
+# journal, signal channel/BSC) live in i18n_features.py.
+try:
+    from i18n_features import FEATURE_TEXT as _FEATURE_TEXT
+    for _lang, _entries in _FEATURE_TEXT.items():
+        TEXT.setdefault(_lang, {}).update(_entries)
+except Exception:  # pragma: no cover - feature texts are optional
+    pass
 
 
 def t(lang, key, **kwargs):
