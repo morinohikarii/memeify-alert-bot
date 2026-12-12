@@ -673,6 +673,22 @@ def token_payload(cfg, state, mint, uid=None, client=None, radar=None,
     real fetcher), so direct callers/tests never hit the network.
     """
     mint = (mint or "").strip()
+    _sym = majors.symbol_of_mint(mint) or (
+        mint.upper() if majors.is_major_symbol(mint) else None)
+    if _sym:
+        if tf not in CHART_TFS:
+            return 400, {"ok": False, "error": "invalid_tf"}
+        candles = majors.fetch_candles(_sym, tf)
+        if not candles:
+            return 502, {"ok": False, "error": "upstream"}
+        tick = majors.fetch_tickers().get(_sym) or {}
+        meta = {"mint": majors.mint_of(_sym), "name": majors.NAMES[_sym],
+                "symbol": _sym, "chain": "majors",
+                "price_usd": tick.get("price"),
+                "change24h_pct": tick.get("change24h_pct"),
+                "radar_score": None}
+        return 200, {"ok": True, "tf": tf, "meta": meta,
+                     "candles": candles}
     chain = chain or chain_of_address(mint)
     if chain not in ("solana", "bsc") or chain_of_address(mint) != chain:
         return 400, {"ok": False, "error": "invalid_mint"}
@@ -1248,6 +1264,22 @@ def chart_payload(cfg, state, mint, tf, client=None, fetch_json=None,
                   chain=None):
     """(http_status, payload) for GET /api/chart. Testable with fakes."""
     mint = (mint or "").strip()
+    _sym = majors.symbol_of_mint(mint) or (
+        mint.upper() if majors.is_major_symbol(mint) else None)
+    if _sym:
+        if tf not in CHART_TFS:
+            return 400, {"ok": False, "error": "invalid_tf"}
+        candles = majors.fetch_candles(_sym, tf)
+        if not candles:
+            return 502, {"ok": False, "error": "upstream"}
+        tick = majors.fetch_tickers().get(_sym) or {}
+        meta = {"mint": majors.mint_of(_sym), "name": majors.NAMES[_sym],
+                "symbol": _sym, "chain": "majors",
+                "price_usd": tick.get("price"),
+                "change24h_pct": tick.get("change24h_pct"),
+                "radar_score": None}
+        return 200, {"ok": True, "tf": tf, "meta": meta,
+                     "candles": candles}
     chain = chain or chain_of_address(mint)
     if chain not in ("solana", "bsc") or chain_of_address(mint) != chain:
         return 400, {"ok": False, "error": "invalid_mint"}
@@ -1671,6 +1703,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         view = portfolio_view(cfg, pf, prices, enrichment_by_mint(state or {}))
         return {
             "ok": True,
+            "mode": majors.mode_of(cfg),
+            "majors": (majors.fetch_tickers()
+                       if majors.mode_of(cfg) == "majors" else None),
             "stats": view["stats"],
             "positions": view["positions"],
             "trades": view["trades"][:10],
@@ -1701,7 +1736,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         mint = (body.get("mint") or "").strip()
         usd = body.get("usd", 10.0)
-        if chain_of_address(mint) is None:
+        cfg, state = self._fresh(self._inst)
+        if chain_of_address(mint) is None and not (
+                majors.mode_of(cfg) == "majors"
+                and majors.is_major_symbol(mint)):
             self._send_json(400, {"ok": False,
                                   "error": "آدرس معتبر نیست (mint سولانا یا 0x شبکه‌ی BSC)"})
             return
@@ -1709,7 +1747,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if err:
             self._send_json(400, {"ok": False, "error": err})
             return
-        cfg, state = self._fresh(self._inst)
         quote, err = fetch_live_quote(cfg, mint)
         if err:
             self._send_json(502, {"ok": False, "error": err})
