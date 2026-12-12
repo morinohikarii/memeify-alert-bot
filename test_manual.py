@@ -25,7 +25,7 @@ import panel as panelmod
 import paper as papermod
 import storage
 
-ADMIN = storage.ADMIN_USER_ID 
+MORI = storage.ADMIN_USER_ID  # "0"
 USER2 = "123456789"
 MINT_A = "HV26ekt6XSrRbz7D1uExmNV21qhCRRRbN8JJ6SkPpump"
 MINT_B = "3mMr65oMH7rX3JC5igKtbfEcsV3W4J86ejB9FStLpump"
@@ -92,7 +92,7 @@ class TestUserPortfolios(unittest.TestCase):
         state = fresh_state()
         state["trades"] = [{"symbol": "X", "pnl_usd": 5.0}]
         state["balance_usd"] = 118.09
-        pf = storage.get_user_portfolio(state, ADMIN, fresh_config())
+        pf = storage.get_user_portfolio(state, MORI, fresh_config())
         self.assertIs(pf, state)  # same dict: history preserved, no copy
         self.assertEqual(pf["balance_usd"], 118.09)
         self.assertEqual(len(pf["trades"]), 1)
@@ -103,23 +103,23 @@ class TestUserPortfolios(unittest.TestCase):
         state["positions"] = [{"mint": MINT_A, "symbol": "AAA"}]
         state["trades"] = [{"symbol": "X", "pnl_usd": 5.0}]
         self.assertTrue(storage.migrate_main_to_users(state))
-        self.assertEqual(state["users"][ADMIN]["balance_usd"], 118.09)
-        self.assertEqual(len(state["users"][ADMIN]["positions"]), 1)
-        self.assertEqual(len(state["users"][ADMIN]["trades"]), 1)
+        self.assertEqual(state["users"][MORI]["balance_usd"], 118.09)
+        self.assertEqual(len(state["users"][MORI]["positions"]), 1)
+        self.assertEqual(len(state["users"][MORI]["trades"]), 1)
         self.assertIsNone(state["balance_usd"])
         self.assertEqual(state["positions"], [])
         self.assertEqual(state["trades"], [])
         # second run: no-op
         self.assertFalse(storage.migrate_main_to_users(state))
-        # the admin's portfolio is now the moved dict
-        pf = storage.get_user_portfolio(state, ADMIN, fresh_config())
+        # Mori's portfolio is now the moved dict
+        pf = storage.get_user_portfolio(state, MORI, fresh_config())
         self.assertEqual(pf["balance_usd"], 118.09)
 
     def test_migration_skips_empty_state(self):
         state = fresh_state()
         state["balance_usd"] = None
         self.assertFalse(storage.migrate_main_to_users(state))
-        self.assertNotIn(ADMIN, state["users"])
+        self.assertNotIn(MORI, state["users"])
 
     def test_new_user_starts_at_110_and_is_isolated(self):
         cfg = fresh_config()
@@ -133,8 +133,8 @@ class TestUserPortfolios(unittest.TestCase):
         pf1["positions"].append({"mint": MINT_A})
         self.assertEqual(pf2["balance_usd"], 110.0)
         self.assertEqual(pf2["positions"], [])
-        # admin untouched by other users
-        self.assertEqual(storage.get_user_portfolio(state, ADMIN, cfg)["balance_usd"], 110.0)
+        # Mori untouched by other users
+        self.assertEqual(storage.get_user_portfolio(state, MORI, cfg)["balance_usd"], 110.0)
 
 
 class TestManualBuySell(unittest.TestCase):
@@ -229,15 +229,15 @@ class TestManualBuySell(unittest.TestCase):
     def test_update_user_portfolios_closes_other_users_only(self):
         cfg = self.cfg
         state = fresh_state()
-        # Admin has a manual position too — run_cycle owns it, not this pass.
-        mori_pf = storage.get_user_portfolio(state, ADMIN, cfg)
+        # Mori has a manual position too — run_cycle owns it, not this pass.
+        mori_pf = storage.get_user_portfolio(state, MORI, cfg)
         papermod.manual_buy(cfg, mori_pf, quote(price=0.001), 10.0)
         pf2 = storage.get_user_portfolio(state, USER2, cfg)
         papermod.manual_buy(cfg, pf2, quote(mint=MINT_B, price=0.001), 10.0)
         client = FakeClient({MINT_A: 0.0009, MINT_B: 0.0009})  # both -10%
         out = papermod.update_user_portfolios(cfg, state, client)
         self.assertIn(USER2, out)  # other user closed
-        self.assertNotIn(ADMIN, out)  # admin untouched by this pass
+        self.assertNotIn(MORI, out)  # Mori untouched by this pass
         self.assertEqual(len(mori_pf["positions"]), 1)
         self.assertEqual(len(pf2["positions"]), 0)
 
@@ -381,7 +381,7 @@ class TestBotCommands(unittest.TestCase):
         self.assertIn("✅", msg)  # default 100
 
     def test_mori_portfolio_text_uses_main_portfolio(self):
-        pf = storage.get_user_portfolio(self.state, ADMIN, self.cfg)
+        pf = storage.get_user_portfolio(self.state, MORI, self.cfg)
         pf["balance_usd"] = 118.09
         text = botmod.portfolio_text(self.cfg, pf)
         self.assertIn("118.09", text)
