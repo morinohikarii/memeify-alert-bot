@@ -32,6 +32,32 @@ MS = 1000
 
 # --- manual paper trading (v2): per-user portfolios, virtual money only ---
 BASE58_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
+BSC_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
+
+
+def chain_of_address(address):
+    """'bsc' for 0x addresses, 'solana' for base58 mints, else None."""
+    a = (address or "").strip()
+    if BSC_ADDRESS_RE.match(a):
+        return "bsc"
+    if BASE58_RE.match(a):
+        return "solana"
+    return None
+
+
+def best_pair_for_chain(pairs, chain):
+    """Highest-liquidity pair on one chain (DexScreener pair dicts)."""
+    best, best_liq = None, -1.0
+    for pair in pairs or []:
+        if (pair.get("chainId") or "").lower() != chain:
+            continue
+        try:
+            liq = float((pair.get("liquidity") or {}).get("usd") or 0)
+        except (TypeError, ValueError):
+            liq = 0.0
+        if liq > best_liq:
+            best, best_liq = pair, liq
+    return best
 MANUAL_MIN_USD = 1.0       # smallest manual trade
 MANUAL_MAX_USD = 1000.0    # largest single manual trade
 TOPUP_MAX_PER_USE = 100.0  # most virtual $ per /topup call
@@ -47,15 +73,17 @@ def fetch_live_quote(cfg, mint, client=None):
     Never raises; on failure returns (None, reason). The caller (bot /
     panel) decides how to report the error. Paper only — no real trade.
     """
-    if not mint or not BASE58_RE.match(mint):
-        return None, "آدرس mint معتبر نیست (باید base58 با ۳۲ تا ۴۴ کاراکتر باشد)"
+    chain = chain_of_address(mint or "")
+    if chain is None:
+        return None, "آدرس معتبر نیست (mint سولانا یا آدرس 0x شبکه‌ی BSC)"
     if client is None:
         client = LiveClient(cfg)
     try:
         pairs = client.token_pairs_multi([mint])
     except Exception as exc:
         return None, f"خطا در گرفتن قیمت زنده: {exc}"
-    best = best_solana_pair(pairs or [])
+    best = (best_solana_pair(pairs or []) if chain == "solana"
+            else best_pair_for_chain(pairs or [], "bsc"))
     if best is None or not best.get("priceUsd"):
         return None, "برای این mint قیمت زنده‌ای پیدا نشد (شاید هنوز جفت معاملاتی ندارد)"
     try:
@@ -76,6 +104,8 @@ def fetch_live_quote(cfg, mint, client=None):
         "symbol": base.get("symbol") or "?",
         "url": best.get("url"),
         "liquidity_usd": liquidity_usd,
+        "chain": chain,
+        "pair_address": best.get("pairAddress"),
     }, None)
 
 
@@ -188,8 +218,8 @@ def manual_buy(cfg, pf, quote, usd, sl_pct=None, tp_pct=None, trailing_pct=None)
     """
     mint = (quote or {}).get("mint", "")
     price = (quote or {}).get("price_usd")
-    if not mint or not BASE58_RE.match(mint):
-        return None, "آدرس mint معتبر نیست"
+    if chain_of_address(mint) is None:
+        return None, "آدرس معتبر نیست"
     if price is None or price <= 0:
         return None, "قیمت زنده ندارد"
     amount_usd, err = _valid_amount(usd)
@@ -233,6 +263,7 @@ def manual_buy(cfg, pf, quote, usd, sl_pct=None, tp_pct=None, trailing_pct=None)
         "max_hold_until_ms": opened + engine.max_hold_ms,
         "manual": True,
         "source": "manual",
+        "chain": (quote or {}).get("chain") or chain_of_address(mint),
     }
     pf.setdefault("positions", []).append(pos)
     pf["balance_usd"] = engine.balance - amount_usd
@@ -294,6 +325,10 @@ def manual_sell(cfg, pf, mint_or_symbol, usd_or_all, price):
         "opened_at": pos.get("opened_at"),
         "closed_at": iso_now(),
         "hold_minutes": round((now_ms() - pos["opened_at_ms"]) / 60000.0, 1),
+        "source": pos.get("source"),
+        "chain": pos.get("chain") or chain_of_address(pos["mint"]),
+        "copy_wallets": pos.get("copy_wallets"),
+        "copy_wallet_count": pos.get("copy_wallet_count"),
     }
     pos["amount"] = pos["amount"] - sold_amount
     pos["size_usd"] = round(pos["size_usd"] - portion_size, 4)
@@ -342,6 +377,9 @@ def topup_portfolio(pf, amount_usd, today=None):
         return 0.0, "موجودیت به سقف ۱٬۰۰۰ دلار رسیده — دیگه نمی‌تونی شارژ کنی", info
     pf["balance_usd"] = round(balance + allowed, 2)
     rec["amount_usd"] = round(used + allowed, 2)
+    # cumulative virtual top-ups (leaderboard fairness: not profit)
+    pf["total_topup_usd"] = round(
+        float(pf.get("total_topup_usd") or 0.0) + allowed, 2)
     info["balance_usd"] = pf["balance_usd"]
     info["today_used_usd"] = rec["amount_usd"]
     info["today_remaining_usd"] = round(max(0.0, TOPUP_MAX_PER_DAY - rec["amount_usd"]), 2)
@@ -375,7 +413,7 @@ class RateLimiter:
 def update_user_portfolios(cfg, state, client=None):
     """Auto-close check for OTHER users' manual positions.
 
-    the admin's own portfolio is handled by run_cycle(); this pass covers
+    Mori's own portfolio is handled by run_cycle(); this pass covers
     every other user in state["users"]: fresh prices for their open
     mints, then the same SL/TP/max-hold rules. Returns
     {user_id: [closed trades]}. Never raises (a bad price feed just
@@ -403,7 +441,9 @@ def update_user_portfolios(cfg, state, client=None):
                 if base:
                     grouped.setdefault(base, []).append(pair)
             for mint, pairs in grouped.items():
-                best = best_solana_pair(pairs)
+                chain = chain_of_address(mint) or "solana"
+                best = (best_solana_pair(pairs) if chain == "solana"
+                        else best_pair_for_chain(pairs, "bsc"))
                 if best and best.get("priceUsd"):
                     prices[mint] = float(best["priceUsd"])
         except Exception:
@@ -434,7 +474,7 @@ class PaperEngine:
     """One virtual portfolio.
 
     ``state`` is the dict holding this portfolio's balance_usd /
-    positions / trades — the bot's main state for the admin's own portfolio,
+    positions / trades — the bot's main state for Mori's own portfolio,
     or a league strategy's sub-dict. ``params`` overrides the
     config paper.* rules (used by league strategies); None means
     "use config.json paper.*".
@@ -494,6 +534,8 @@ class PaperEngine:
             "entry_liquidity_usd": candidate.get("liquidity_usd"),
             "last_rug_alert_ms": None,
             "max_hold_until_ms": opened + self.max_hold_ms,
+            "source": candidate.get("source") or "auto",
+            "chain": candidate.get("chain") or chain_of_address(mint),
         }
         self.state["positions"].append(pos)
         self.state["balance_usd"] = self.balance - self.trade_size
@@ -525,6 +567,10 @@ class PaperEngine:
             "opened_at": pos.get("opened_at"),
             "closed_at": iso_now(),
             "hold_minutes": round((closed - pos["opened_at_ms"]) / 60000.0, 1),
+            "source": pos.get("source"),
+            "chain": pos.get("chain") or chain_of_address(pos["mint"]),
+            "copy_wallets": pos.get("copy_wallets"),
+            "copy_wallet_count": pos.get("copy_wallet_count"),
         }
         self.state["positions"] = [p for p in self.state["positions"] if p is not pos]
         self.state["trades"].append(trade)
@@ -597,10 +643,10 @@ class PaperEngine:
 # ---------------------------------------------------------------- league ----
 
 # Built-in strategy profiles. Each one paper-trades the SAME scanner
-# signals as the admin's own portfolio, but with different rules — so the
+# signals as Mori's own portfolio, but with different rules — so the
 # leaderboard compares RISK STYLES, not different coins. Deterministic:
 # no randomness anywhere; every strategy sees the same candidates and
-# the same prices. the admin's own portfolio is NOT a strategy: it trades
+# the same prices. Mori's own portfolio is NOT a strategy: it trades
 # by the config paper.* rules and is listed first on the board.
 STRATEGY_PROFILES = {
     "conservative": {
@@ -622,11 +668,11 @@ STRATEGY_PROFILES = {
 
 
 class League:
-    """Paper-trading league: the admin + built-in strategy profiles.
+    """Paper-trading league: Mori + built-in strategy profiles.
 
     State lives under state["league"]["portfolios"][name], each a
     {"balance_usd", "positions", "trades"} dict owned by one
-    PaperEngine. /league reset wipes the STRATEGIES only — the admin's own
+    PaperEngine. /league reset wipes the STRATEGIES only — Mori's own
     portfolio is untouched (it resets with paper.py --reset).
     """
 
@@ -686,13 +732,13 @@ class League:
         return self.update_all(state, prices)
 
     def leaderboard(self, state, prices=None):
-        """All portfolios incl. the admin's own, sorted by return desc."""
+        """All portfolios incl. Mori's own, sorted by return desc."""
         prices = prices or {}
         entries = []
         main = PaperEngine(self.cfg, get_user_portfolio(state, ADMIN_USER_ID, self.cfg))
         s = main.stats(prices)
-        s["key"] = "admin"
-        s["name_fa"] = "👤 ادمین (تو)"
+        s["key"] = "mori"
+        s["name_fa"] = "👤 موری (تو)"
         entries.append(s)
         if self.enabled:
             league = self.ensure(state)
@@ -708,7 +754,7 @@ class League:
         return entries
 
     def reset(self, state):
-        """Wipe strategy portfolios only (the admin's own portfolio untouched)."""
+        """Wipe strategy portfolios only (Mori's own portfolio untouched)."""
         league = state.setdefault("league", {})
         league["portfolios"] = {}
         self.ensure(state)
@@ -744,10 +790,10 @@ def run_cycle(cfg, state, client=None, save=True):
     """
     if client is None:
         client = LiveClient(cfg)
-    # the admin's own portfolio (auto engine) — the top level IS his portfolio
+    # Mori's own portfolio (auto engine) — the top level IS his portfolio
     # before migration, users["<admin_user_id>"] after it.
-    admin_pf = get_user_portfolio(state, ADMIN_USER_ID, cfg)
-    engine = PaperEngine(cfg, admin_pf)
+    mori_pf = get_user_portfolio(state, ADMIN_USER_ID, cfg)
+    engine = PaperEngine(cfg, mori_pf)
     candidates = scan_once(cfg, state, client)
     report = {"candidates": candidates, "opened": [], "closed": [], "errors": []}
 
@@ -767,9 +813,9 @@ def run_cycle(cfg, state, client=None, save=True):
 
     # refresh open positions with one batched price call
     # (same best-pair selection as the scan, per mint — not last-pair-wins)
-    # Include league strategy holdings: a strategy may hold a mint the admin
+    # Include league strategy holdings: a strategy may hold a mint Mori
     # does not (different max_open), so its price must be fetched too.
-    open_mints = [p["mint"] for p in admin_pf.get("positions", [])]
+    open_mints = [p["mint"] for p in mori_pf.get("positions", [])]
     for sub in (state.get("league", {}).get("portfolios") or {}).values():
         for p in sub.get("positions", []):
             if p["mint"] not in open_mints:
@@ -784,7 +830,9 @@ def run_cycle(cfg, state, client=None, save=True):
                 if base:
                     grouped.setdefault(base, []).append(pair)
             for mint, pairs in grouped.items():
-                best = best_solana_pair(pairs)
+                chain = chain_of_address(mint) or "solana"
+                best = (best_solana_pair(pairs) if chain == "solana"
+                        else best_pair_for_chain(pairs, "bsc"))
                 if best and best.get("priceUsd"):
                     prices[mint] = float(best["priceUsd"])
         except Exception as exc:
@@ -871,16 +919,16 @@ def main(argv=None):
     ap.add_argument("--reset", action="store_true", help="wipe paper state (positions/trades/balance)")
     ap.add_argument("--league", action="store_true", help="print the paper-trading league leaderboard")
     ap.add_argument("--league-reset", action="store_true",
-                    help="reset league strategy portfolios (the admin's own portfolio untouched)")
+                    help="reset league strategy portfolios (Mori's own portfolio untouched)")
     ap.add_argument("--migrate-users", action="store_true",
-                    help="move the original global portfolio into the admin's user portfolio and save")
+                    help="move the original global portfolio into Mori's user portfolio and save")
     args = ap.parse_args(argv)
     cfg = load_config()
     state = load_state()
     if args.migrate_users:
         if migrate_main_to_users(state):
             save_state(state)
-            print("Migrated: the global portfolio is now the admin's user portfolio "
+            print("Migrated: the global portfolio is now Mori's user portfolio "
                   "(users/<admin_user_id>).")
         else:
             print("Nothing to migrate (already migrated or empty).")
@@ -901,7 +949,7 @@ def main(argv=None):
         League(cfg).reset(state)
         save_state(state)
         print("League reset: strategy portfolios back to "
-              f"${cfg['paper']['starting_balance_usd']:,.2f} each. the admin's own portfolio untouched.")
+              f"${cfg['paper']['starting_balance_usd']:,.2f} each. Mori's own portfolio untouched.")
         return 0
     if args.league:
         return cmd_league(cfg, state)
