@@ -1248,7 +1248,11 @@
   renderOrder();
   var params = new URLSearchParams(window.location.search);
   var startMint = params.get("mint");
-  if (startMint) state.mint = startMint;
+  var startSymbol = params.get("symbol");
+  if (startSymbol) {
+    state.mint = "MAJOR:" + startSymbol.toUpperCase();
+    state.tvSymbol = "BINANCE:" + startSymbol.toUpperCase() + "USDT";
+  } else if (startMint) state.mint = startMint;
   state.chain = params.get("chain") ||
     (state.mint && /^0x[0-9a-fA-F]{40}$/.test(state.mint) ? "bsc" : null);
   loadPicker().then(function () {
