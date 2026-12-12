@@ -606,7 +606,8 @@
     state.chartLoading = true;
     if (!state.candles.length) chartMsg(t("loading"));
     api("/api/chart?mint=" + encodeURIComponent(state.mint) +
-        "&tf=" + encodeURIComponent(state.tf))
+        "&tf=" + encodeURIComponent(state.tf) +
+        (state.chain ? "&chain=" + encodeURIComponent(state.chain) : ""))
       .then(function (d) {
         state.chartLoading = false;
         if (!d.ok) {
@@ -1093,7 +1094,8 @@
   }
   function loadToken() {
     if (!TOKEN_MODE || !state.mint) return Promise.resolve();
-    return api("/api/token?mint=" + encodeURIComponent(state.mint))
+    return api("/api/token?mint=" + encodeURIComponent(state.mint) +
+        (state.chain ? "&chain=" + encodeURIComponent(state.chain) : ""))
       .then(function (d) {
         if (d.ok) {
           state.tokenData = d;
@@ -1247,6 +1249,8 @@
   var params = new URLSearchParams(window.location.search);
   var startMint = params.get("mint");
   if (startMint) state.mint = startMint;
+  state.chain = params.get("chain") ||
+    (state.mint && /^0x[0-9a-fA-F]{40}$/.test(state.mint) ? "bsc" : null);
   loadPicker().then(function () {
     if (state.mint && !state.candles.length) loadChart();
   });
