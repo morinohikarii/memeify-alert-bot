@@ -24,7 +24,7 @@ Honest limits (also in README):
   * Public RPC is flaky (dropped connections seen live 2026-12-10):
     every call retries transient errors with backoff, and a failed
     wallet is skipped, never killing the scan.
-  * The watchlist is EMPTY by default. Until the admin supplies wallet
+  * The watchlist is EMPTY by default. Until Mori supplies wallet
     addresses, this feature is OFF and makes zero RPC calls.
 """
 
