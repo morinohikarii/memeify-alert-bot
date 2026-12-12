@@ -7,7 +7,7 @@ LLM for a concise, plain-language reading of *that data only*.
 
 Providers (config.json -> "ai", no secrets in config):
   provider "gemini" (default, free tier): Google AI Studio key,
-      model default "gemini-2.0-flash",
+      model default "gemini-3.5-flash-lite",
       base_url default "https://generativelanguage.googleapis.com/v1beta"
   provider "openai": any OpenAI-compatible endpoint
       (base_url + "/chat/completions", model, key file).
@@ -36,7 +36,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULTS = {
     "enabled": True,
     "provider": "gemini",
-    "model": "gemini-2.0-flash",
+    "model": "gemini-3.5-flash-lite",
     "base_url": "https://generativelanguage.googleapis.com/v1beta",
     "key_file": "ai_key.txt",
     "daily_limit": 5,
