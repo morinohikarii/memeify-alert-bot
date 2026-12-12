@@ -1,9 +1,5 @@
 {
   "_comment": "Memeify v1 — Meme-coin alert + PAPER trading bot (practice only, no real money). All money values are virtual USD. Edit freely; no secrets in this file.",
-  "_comment_admin_user_id": "Set admin_user_id to your own Telegram user id (the bot owner's id; owns the main portfolio shown on the public dashboard). 0 = not configured.",
-  "admin_user_id": 0,
-  "_comment_panel_url": "Public HTTPS URL of your panel Mini App (e.g. https://panel.example.com/app). Empty = the Panel & Mini App button is hidden.",
-  "panel_url": "",
   "alerts": {
     "enabled": true
   },
@@ -72,6 +68,47 @@
     "enabled": true,
     "strategies": {}
   },
+  "panel_url": "",
   "notify_admin": true,
-  "extra_instances": []
+  "extra_instances": [],
+  "signal_channel": {
+    "enabled": false,
+    "channel_id": "",
+    "min_score": 85,
+    "max_posts_per_hour": 4
+  },
+  "chains": {
+    "solana": true,
+    "bsc": true
+  },
+  "bsc": {
+    "filters": {}
+  },
+  "copytrade": {
+    "enabled": true
+  },
+  "risk": {
+    "enabled": true
+  },
+  "whale": {
+    "enabled": true,
+    "default_threshold_usd": 5000.0,
+    "cooldown_minutes": 10,
+    "max_alerts_per_hour": 6,
+    "poll_seconds": 60,
+    "cache_ttl_seconds": 30,
+    "max_pools_per_run": 10,
+    "max_trade_age_minutes": 30
+  },
+  "graduation": {
+    "enabled": true,
+    "poll_seconds": 120,
+    "max_mints_per_run": 60,
+    "min_liquidity_usd": 1000.0,
+    "graduated_dex_ids": [
+      "raydium",
+      "pumpswap"
+    ]
+  },
+  "admin_user_id": 0
 }
