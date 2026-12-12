@@ -649,10 +649,19 @@
       var badge = it.score != null
         ? '<span class="badge">' + esc(tf("score_badge", { score: it.score })) + "</span>"
         : "";
-      var icon = (it.icon_url && /^https:\/\//.test(it.icon_url))
-        ? '<img class="tok-icon" src="' + esc(it.icon_url) + '" alt="" loading="lazy" '
-          + 'referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">'
-        : "";
+      var MAJ = {BTC:1,ETH:1,SOL:1,BNB:1,XRP:1,DOGE:1,ADA:1,TRX:1,LINK:1,
+        AVAX:1,SUI:1,DOT:1,LTC:1,BCH:1,NEAR:1,UNI:1,ATOM:1,ETC:1,XLM:1,FIL:1};
+      var iconSrc = "/static/coins/generic.png";
+      if (it.mint && String(it.mint).indexOf("MAJOR:") === 0
+          && MAJ[String(it.mint).slice(6).toUpperCase()]) {
+        iconSrc = "/static/coins/"
+          + String(it.mint).slice(6).toLowerCase() + ".png";
+      } else if (it.icon_url && /^https:\/\//.test(it.icon_url)) {
+        iconSrc = it.icon_url;
+      }
+      var icon = '<img class="tok-icon" src="' + esc(iconSrc)
+        + '" alt="" loading="lazy" referrerpolicy="no-referrer" '
+        + 'onerror="this.onerror=null;this.src=\'/static/coins/generic.png\'">';
       var boost = it.boosted
         ? ' <span class="boost-badge" title="' + esc(t("boosted_note")) + '">🚀</span>'
         : "";
@@ -976,10 +985,29 @@
     var p = (d && d.profile) || {};
     var icon = $("tok-icon");
     if (icon) {
-      if (p.icon_url && /^https:\/\//.test(p.icon_url)) {
+      var MAJ2 = {BTC:1,ETH:1,SOL:1,BNB:1,XRP:1,DOGE:1,ADA:1,TRX:1,
+        LINK:1,AVAX:1,SUI:1,DOT:1,LTC:1,BCH:1,NEAR:1,UNI:1,ATOM:1,
+        ETC:1,XLM:1,FIL:1};
+      var sym2 = String((d && (d.symbol || (d.token && d.token.symbol)))
+        || "").toUpperCase();
+      var mint2 = String(state.mint || "");
+      if (mint2.indexOf("MAJOR:") === 0
+          && MAJ2[mint2.slice(6).toUpperCase()]) {
+        icon.src = "/static/coins/" + mint2.slice(6).toLowerCase() + ".png";
+        icon.style.display = "";
+      } else if (p.icon_url && /^https:\/\//.test(p.icon_url)) {
         icon.src = p.icon_url;
         icon.style.display = "";
-      } else { icon.removeAttribute("src"); icon.style.display = "none"; }
+      } else if (MAJ2[sym2]) {
+        icon.src = "/static/coins/" + sym2.toLowerCase() + ".png";
+        icon.style.display = "";
+      } else {
+        icon.src = "/static/coins/generic.png";
+        icon.style.display = "";
+      }
+      icon.onerror = function () {
+        icon.onerror = null; icon.src = "/static/coins/generic.png";
+      };
     }
     var header = $("tok-header");
     if (header) {
