@@ -660,6 +660,29 @@ def stored_radar(state, mint):
     return None
 
 
+def _valid_trade_mint(mint):
+    mint = (mint or "").strip()
+    if BASE58_RE.match(mint):
+        return mint
+    sym = majors.symbol_of_mint(mint) or (
+        mint.upper() if majors.is_major_symbol(mint) else None)
+    return majors.mint_of(sym) if sym else None
+
+
+def majors_meta(symbol, tick=None):
+    """Chart/token header meta for a major coin (Binance ticker)."""
+    tick = tick or {}
+    return {"mint": majors.mint_of(symbol), "name": majors.NAMES[symbol],
+            "symbol": symbol, "chain": "majors", "is_major": True,
+            "price_usd": tick.get("price"),
+            "change_h24": tick.get("change24h_pct"),
+            "change24h_pct": tick.get("change24h_pct"),
+            "volume_h24_usd": tick.get("volume_usd"),
+            "high_h24": tick.get("high24h"), "low_h24": tick.get("low24h"),
+            "icon_url": "/static/coins/%s.png" % symbol.lower(),
+            "radar_score": None}
+
+
 def token_payload(cfg, state, mint, uid=None, client=None, radar=None,
                   dex_fetch=None, now=None, chain=None):
     """(http_status, payload) for GET /api/token. Testable with fakes.
@@ -676,19 +699,29 @@ def token_payload(cfg, state, mint, uid=None, client=None, radar=None,
     _sym = majors.symbol_of_mint(mint) or (
         mint.upper() if majors.is_major_symbol(mint) else None)
     if _sym:
-        if tf not in CHART_TFS:
-            return 400, {"ok": False, "error": "invalid_tf"}
-        candles = majors.fetch_candles(_sym, tf)
-        if not candles:
-            return 502, {"ok": False, "error": "upstream"}
+        mint = majors.mint_of(_sym)
         tick = majors.fetch_tickers().get(_sym) or {}
-        meta = {"mint": majors.mint_of(_sym), "name": majors.NAMES[_sym],
-                "symbol": _sym, "chain": "majors",
-                "price_usd": tick.get("price"),
-                "change24h_pct": tick.get("change24h_pct"),
-                "radar_score": None}
-        return 200, {"ok": True, "tf": tf, "meta": meta,
-                     "candles": candles}
+        meta = majors_meta(_sym, tick)
+        payload = {"ok": True, "meta": meta, "radar": None,
+                   "profile": {}, "orders": None,
+                   "authenticated": uid is not None,
+                   "my_position": None, "my_trades": None,
+                   "my_limit_orders": None, "my_price_alerts": None}
+        if uid is not None:
+            pf = get_user_portfolio(state, uid, cfg)
+            prices = {mint: meta["price_usd"]} if meta.get("price_usd") else {}
+            view = portfolio_view(cfg, pf, prices, enrichment_by_mint(state))
+            for pos in view["positions"]:
+                if pos.get("mint") == mint:
+                    payload["my_position"] = pos
+                    break
+            payload["my_trades"] = [t for t in view["trades"]
+                                    if t.get("mint") == mint]
+            payload["my_limit_orders"] = [o for o in list_limit_orders(pf)
+                                          if o.get("mint") == mint]
+            payload["my_price_alerts"] = [a for a in list_price_alerts(pf)
+                                          if a.get("mint") == mint]
+        return 200, payload
     chain = chain or chain_of_address(mint)
     if chain not in ("solana", "bsc") or chain_of_address(mint) != chain:
         return 400, {"ok": False, "error": "invalid_mint"}
@@ -737,8 +770,8 @@ def token_payload(cfg, state, mint, uid=None, client=None, radar=None,
 def position_rules_payload(cfg, state, uid, body, set_rules_fn=None):
     """(status, payload) for POST /api/position-rules (mutates pf)."""
     body = body or {}
-    mint = (body.get("mint") or "").strip()
-    if not BASE58_RE.match(mint):
+    mint = _valid_trade_mint(body.get("mint"))
+    if not mint:
         return 400, {"ok": False, "error": "آدرس mint معتبر نیست"}
     kwargs, err = _rule_kwargs(body)
     if err:
@@ -760,8 +793,8 @@ def limit_order_create_payload(cfg, state, uid, body, add_fn=None,
                                quote_fn=None):
     """(status, payload) for POST /api/limit-orders (mutates pf)."""
     body = body or {}
-    mint = (body.get("mint") or "").strip()
-    if not BASE58_RE.match(mint):
+    mint = _valid_trade_mint(body.get("mint"))
+    if not mint:
         return 400, {"ok": False, "error": "آدرس mint معتبر نیست"}
     side = (body.get("side") or "").strip().lower()
     if side not in ("buy", "sell"):
@@ -815,8 +848,8 @@ def price_alert_create_payload(cfg, state, uid, body, add_fn=None,
     direction may be omitted: it is derived from the live price
     (target above current -> "above", otherwise "below")."""
     body = body or {}
-    mint = (body.get("mint") or "").strip()
-    if not BASE58_RE.match(mint):
+    mint = _valid_trade_mint(body.get("mint"))
+    if not mint:
         return 400, {"ok": False, "error": "آدرس mint معتبر نیست"}
     target = _num(body.get("target_price"))
     if target is None or target <= 0:
@@ -1273,11 +1306,7 @@ def chart_payload(cfg, state, mint, tf, client=None, fetch_json=None,
         if not candles:
             return 502, {"ok": False, "error": "upstream"}
         tick = majors.fetch_tickers().get(_sym) or {}
-        meta = {"mint": majors.mint_of(_sym), "name": majors.NAMES[_sym],
-                "symbol": _sym, "chain": "majors",
-                "price_usd": tick.get("price"),
-                "change24h_pct": tick.get("change24h_pct"),
-                "radar_score": None}
+        meta = majors_meta(_sym, tick)
         return 200, {"ok": True, "tf": tf, "meta": meta,
                      "candles": candles}
     chain = chain or chain_of_address(mint)
