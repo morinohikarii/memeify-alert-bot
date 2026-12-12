@@ -315,29 +315,24 @@ def language_keyboard():
     ]}
 
 
-# Persistent bottom-of-screen reply keyboard: alert messages bury the
-# inline menu, so the main actions also live here (always visible).
-REPLY_ACTIONS = ("panel", "chart", "portfolio", "league", "report",
-                 "pnlcard", "alerts", "language")
+# Persistent bottom-of-screen reply keyboard: ONE big full-width
+# button opening the panel mini-app (12 Dec 2026 —
+# alert messages bury the inline menu, and an 8-button grid was
+# not what he wanted).
+REPLY_ACTIONS = ("panel",)
 
 
 def reply_keyboard(lang="fa", panel_url=None):
-    """ReplyKeyboardMarkup with the main actions, 2 per row.
+    """ReplyKeyboardMarkup with a single «🚩 برو به پنل» button.
 
-    Panel/chart are web_app buttons when panel_url is configured;
-    otherwise plain text buttons whose press is handled gracefully.
+    A web_app button when panel_url is configured (…/app);
+    otherwise a plain text button whose press is handled gracefully.
     """
     url = PANEL_URL if panel_url is None else (panel_url or "")
-    def btn(action):
-        label = t(lang, "rk_" + action)
-        if action == "panel" and url:
-            return {"text": label, "web_app": {"url": url}}
-        if action == "chart" and url:
-            return {"text": label, "web_app": {"url": chart_url(url)}}
-        return {"text": label}
-    rows = [[btn(a), btn(b)] for a, b in
-            zip(REPLY_ACTIONS[::2], REPLY_ACTIONS[1::2])]
-    return {"keyboard": rows, "resize_keyboard": True,
+    btn = {"text": t(lang, "rk_panel")}
+    if url:
+        btn["web_app"] = {"url": url}
+    return {"keyboard": [[btn]], "resize_keyboard": True,
             "is_persistent": True}
 
 
@@ -1258,14 +1253,14 @@ def main():
     cfg = load_config()
     state = load_state()
     # The admin is an existing Persian-speaking user, not a first contact:
-    # seed his preference once so Telegram language detection cannot
-    # unexpectedly switch his bot UI. He can still change it any time.
+    # seed the preference once so Telegram language detection cannot
+    # unexpectedly switch the bot UI. It can still change any time.
     state.setdefault("user_lang", {}).setdefault(ADMIN_USER_ID, "fa")
-    # One-time migration: the original global portfolio becomes the admin's
-    # own user portfolio (users/<admin_id>). Idempotent; no-op after.
+    # One-time migration: the original global portfolio becomes the
+    # admin's own user portfolio. Idempotent; no-op after.
     if migrate_main_to_users(state):
         save_state(state)
-        print("ℹ️ migrated global portfolio -> the admin's user portfolio")
+        print("ℹ️ migrated global portfolio -> admin user portfolio")
     trade_limiter = RateLimiter(MANUAL_MAX_TRADES_PER_MIN, 60)
     tg = Telegram(token)
     me = tg.call("getMe")
@@ -1450,36 +1445,10 @@ def main():
             arg = parts[1].lower() if len(parts) > 1 else ""
             kb = kb_for(cfg, state, chat_id, lang)
             rk = reply_keyboard(lang)
-            if action == "panel" or action == "chart":
+            if action == "panel":
                 # Only reached when panel_url is unset (plain button);
                 # with web_app set Telegram opens the app directly.
                 tg.send(chat_id, t(lang, "rk_unavailable"), rk)
-            elif action == "portfolio":
-                pf = get_user_portfolio(state, chat_id, cfg)
-                tg.send(chat_id, portfolio_text(cfg, pf, lang),
-                        portfolio_keyboard(pf, lang)
-                        if pf.get("positions") else rk)
-            elif action == "league":
-                entries = League(cfg).leaderboard(state)
-                tg.send(chat_id, format_leaderboard(entries, lang), rk)
-            elif action == "report":
-                tg.send(chat_id, cmd_report(cfg, state, chat_id, user_id,
-                                            lang), rk)
-            elif action == "pnlcard":
-                png, caption = pnlcard_payload(cfg, state, chat_id, lang)
-                if png is None:
-                    tg.send(chat_id, caption, rk)
-                else:
-                    tg.send_photo(chat_id, png, caption, rk)
-            elif action == "alerts":
-                state["alerts_on"] = not state.get("alerts_on", True)
-                save_state(state)
-                tg.send(chat_id,
-                        t(lang, "alerts_enabled" if state["alerts_on"]
-                          else "alerts_disabled"), rk)
-            elif action == "language":
-                tg.send(chat_id, t(lang, "language_prompt"),
-                        language_keyboard())
             elif cmd in ("/start", "/help"):
                 tg.send(chat_id, start_text(lang), kb)
                 tg.send(chat_id, t(lang, "rk_hint"), rk)
