@@ -114,6 +114,9 @@ import bsc_scanner  # noqa: E402
 import copytrade  # noqa: E402
 import journal  # noqa: E402
 import majors  # noqa: E402
+import indicators  # noqa: E402
+import signal_rules  # noqa: E402
+import analysis_card  # noqa: E402
 import leaderboard as lb  # noqa: E402
 try:
     from i18n import get_user_language, t as _t  # noqa: E402
@@ -1334,6 +1337,90 @@ def chart_payload(cfg, state, mint, tf, client=None, fetch_json=None,
     return 200, {"ok": True, "tf": tf, "meta": meta, "candles": candles}
 
 
+def analysis_payload(cfg, state, mint, tf="15m", lang="fa", chain=None):
+    """(status, payload) for GET /api/analysis — rule-based TA summary."""
+    code, chart = chart_payload(cfg, state, mint, tf, chain=chain)
+    if code != 200:
+        return code, chart
+    meta = chart.get("meta") or {}
+    candles = chart.get("candles") or []
+    result = indicators.analyze(candles, meta.get("symbol") or "?")
+    if not result.get("ok"):
+        return 200, {"ok": False, "error": "not_enough_data",
+                     "text": indicators.it(lang, "not_enough")}
+    return 200, {"ok": True, "tf": tf, "meta": meta,
+                 "analysis": result,
+                 "text": indicators.format_analysis(result, lang, tf),
+                 "card_url": "/api/analysis-card.png?mint="
+                             + urllib.parse.quote(str(mint))
+                             + "&tf=" + tf}
+
+
+def backtest_payload(cfg, state, body):
+    """(status, payload) for POST /api/backtest (preset or custom)."""
+    body = body or {}
+    mint = str(body.get("mint") or "BTC").strip()
+    tf = body.get("tf") or "1h"
+    if tf not in CHART_TFS:
+        return 400, {"ok": False, "error": "invalid_tf"}
+    preset_name = body.get("preset")
+    if preset_name:
+        preset = indicators.PRESETS.get(preset_name)
+        if preset is None:
+            return 400, {"ok": False, "error": "invalid_preset"}
+        conditions, logic = preset["conditions"], preset["logic"]
+    else:
+        conditions = body.get("conditions") or []
+        logic = body.get("logic") or "and"
+        _clean, err = signal_rules.validate_rule({
+            "mint": mint, "tf": tf, "conditions": conditions,
+            "logic": logic, "action": "alert"})
+        if err:
+            return 400, {"ok": False, "error": err}
+    code, chart = chart_payload(cfg, state, mint, tf,
+                                chain=body.get("chain"))
+    if code != 200:
+        return code, chart
+    candles = chart.get("candles") or []
+    result = indicators.backtest(
+        candles, conditions, logic,
+        sl_pct=float(body.get("sl_pct") or -8.0),
+        tp_pct=float(body.get("tp_pct") or 50.0))
+    lang = body.get("lang") or "fa"
+    symbol = (chart.get("meta") or {}).get("symbol") or mint
+    return 200, {"ok": True, "tf": tf, "symbol": symbol,
+                 "result": result,
+                 "text": indicators.format_backtest(
+                     result, symbol, preset_name or "custom", lang, tf)}
+
+
+def signal_rules_payload(cfg, state, uid, body):
+    """POST /api/signal-rules — create one rule for the caller."""
+    pf = get_user_portfolio(state, uid, cfg)
+    rule, err = signal_rules.add_rule(pf, body or {})
+    if err:
+        return 400, {"ok": False, "error": err}
+    return 200, {"ok": True, "rule": rule,
+                 "rules": signal_rules.list_rules(pf)}
+
+
+def signal_rules_delete_payload(cfg, state, uid, body):
+    pf = get_user_portfolio(state, uid, cfg)
+    ok = signal_rules.delete_rule(pf, (body or {}).get("id"))
+    return 200, {"ok": True, "deleted": ok,
+                 "rules": signal_rules.list_rules(pf)}
+
+
+def signal_rules_toggle_payload(cfg, state, uid, body):
+    pf = get_user_portfolio(state, uid, cfg)
+    enabled = signal_rules.toggle_rule(pf, (body or {}).get("id"))
+    if enabled is None:
+        return 404, {"ok": False, "error": "not_found"}
+    return 200, {"ok": True, "enabled": enabled,
+                 "rules": signal_rules.list_rules(pf)}
+
+
+
 # ---------------------------------------------------------------- handler ----
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -1462,6 +1549,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._api_limit_orders_get()
             elif path == "/api/price-alerts":
                 self._api_price_alerts_get()
+            elif path == "/api/analysis":
+                self._api_analysis(query.get("mint", [""])[0],
+                                   query.get("tf", ["15m"])[0],
+                                   query.get("lang", ["fa"])[0],
+                                   query.get("chain", [None])[0])
+            elif path == "/api/analysis-card.png":
+                self._api_analysis_card(query.get("mint", [""])[0],
+                                        query.get("tf", ["15m"])[0],
+                                        query.get("chain", [None])[0])
+            elif path == "/api/signal-rules":
+                self._api_signal_rules_get()
             else:
                 self._send_json(404, {"ok": False, "error": "not found"})
         except Exception as exc:  # never leak a stack trace to the client
@@ -1921,6 +2019,53 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _api_price_alerts_delete(self):
         self._mutating(price_alert_delete_payload)
 
+    def _api_analysis(self, mint, tf, lang, chain=None):
+        _uid, instance = self._optional_uid()
+        cfg, state = self._fresh(instance)
+        code, payload = analysis_payload(cfg, state, mint, tf,
+                                         lang if lang in indicators.LANGS
+                                         else "fa", chain)
+        self._send_json(code, payload)
+
+    def _api_analysis_card(self, mint, tf, chain=None):
+        _uid, instance = self._optional_uid()
+        cfg, state = self._fresh(instance)
+        code, chart = chart_payload(cfg, state, mint, tf, chain=chain)
+        if code != 200:
+            self._send_json(code, chart)
+            return
+        meta = chart.get("meta") or {}
+        candles = chart.get("candles") or []
+        result = indicators.analyze(candles, meta.get("symbol") or "?")
+        png = analysis_card.render_analysis_card(result, candles, tf)
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(png)))
+        self.send_header("Content-Disposition",
+                         'attachment; filename="analysis.png"')
+        self.end_headers()
+        self.wfile.write(png)
+
+    def _api_signal_rules_get(self):
+        uid = self._auth_user()
+        if uid is None:
+            return
+        cfg, state = self._fresh(self._inst)
+        pf = get_user_portfolio(state, uid, cfg)
+        self._send_json(200, {"ok": True,
+                              "rules": signal_rules.list_rules(pf),
+                              "max": signal_rules.MAX_RULES,
+                              "presets": list(indicators.PRESETS)})
+
+    def _api_backtest(self):
+        body = self._read_json_body()
+        if body is None:
+            return
+        _uid, instance = self._optional_uid()
+        cfg, state = self._fresh(instance)
+        code, payload = backtest_payload(cfg, state, body)
+        self._send_json(code, payload)
+
     def _api_topup(self):
         uid = self._auth_user()
         if uid is None:
@@ -1965,6 +2110,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._api_leaderboard_optin()
             elif parsed.path == "/api/journal":
                 self._api_journal_post()
+            elif parsed.path == "/api/signal-rules":
+                self._mutating(signal_rules_payload)
+            elif parsed.path == "/api/signal-rules/delete":
+                self._mutating(signal_rules_delete_payload)
+            elif parsed.path == "/api/signal-rules/toggle":
+                self._mutating(signal_rules_toggle_payload)
+            elif parsed.path == "/api/backtest":
+                self._api_backtest()
             else:
                 self._send_json(404, {"ok": False, "error": "not found"})
         except Exception as exc:
