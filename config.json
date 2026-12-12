@@ -110,5 +110,11 @@
       "pumpswap"
     ]
   },
+  "mode": "meme",
+  "majors": {
+    "big_move_pct": 5.0,
+    "rsi_overbought": 70,
+    "rsi_oversold": 30
+  },
   "admin_user_id": 0
 }
