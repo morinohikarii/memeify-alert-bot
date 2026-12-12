@@ -375,11 +375,28 @@
   }
   /* enrichment decoration (icon_url / boosted may be absent on old
      records — then rows render exactly as before) */
+  var MAJOR_SYMBOLS = {BTC:1,ETH:1,SOL:1,BNB:1,XRP:1,DOGE:1,ADA:1,TRX:1,
+    LINK:1,AVAX:1,SUI:1,DOT:1,LTC:1,BCH:1,NEAR:1,UNI:1,ATOM:1,ETC:1,
+    XLM:1,FIL:1};
+  function coinIconUrl(rec) {
+    var mint = rec && rec.mint ? String(rec.mint) : "";
+    if (mint.indexOf("MAJOR:") === 0) {
+      var sym = mint.slice(6).toUpperCase();
+      if (MAJOR_SYMBOLS[sym]) return "/static/coins/" + sym.toLowerCase() + ".png";
+    }
+    if (rec && rec.chain === "majors" && rec.symbol
+        && MAJOR_SYMBOLS[String(rec.symbol).toUpperCase()]) {
+      return "/static/coins/" + String(rec.symbol).toLowerCase() + ".png";
+    }
+    if (rec && rec.icon_url && /^https:\/\//.test(rec.icon_url)) {
+      return rec.icon_url;
+    }
+    return "/static/coins/generic.png";
+  }
   function tokenIcon(rec) {
-    var url = rec && rec.icon_url;
-    if (!url || !/^https:\/\//.test(url)) return "";
-    return "<img class='tok-icon' src='" + esc(url) + "' alt='' loading='lazy' "
-      + "referrerpolicy='no-referrer' onerror=\"this.style.display='none'\">";
+    return "<img class='tok-icon' src='" + esc(coinIconUrl(rec))
+      + "' alt='' loading='lazy' referrerpolicy='no-referrer' "
+      + "onerror=\"this.onerror=null;this.src='/static/coins/generic.png'\">";
   }
   function boostBadge(rec) {
     if (!rec || !rec.boosted) return "";
@@ -689,9 +706,12 @@
     list.innerHTML = Object.keys(names).filter(function (s) { return d.majors[s]; }).map(function (s) {
       var m = d.majors[s], up = m.change24h_pct >= 0;
       return "<div class='row' style='justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border,#eee)'>" +
-        "<a href='/chart?symbol=" + s + "' style='font-weight:600'>" + (up ? "🟢" : "🔴") + " " + names[s] + " ($" + s + ")</a>" +
+        "<a href='/chart?symbol=" + s + "' style='font-weight:600'>"
+        + "<img class='tok-icon' src='/static/coins/" + s.toLowerCase() + ".png' alt='' loading='lazy' "
+        + "onerror=\"this.onerror=null;this.src='/static/coins/generic.png'\"> "
+        + names[s] + " ($" + s + ")</a>" +
         "<span class='tnum'>$" + Number(m.price).toLocaleString(undefined,{maximumFractionDigits:2}) +
-        " <b style='color:" + (up ? "#0a7d55" : "#d43a2f") + "'>" + (up ? "+" : "") + Number(m.change24h_pct).toFixed(2) + "%</b></span></div>";
+        " <b style='color:" + (up ? "#0a7d55" : "#d43a2f") + "'>" + (up ? "▲ +" : "▼ ") + Number(m.change24h_pct).toFixed(2) + "%</b></span></div>";
     }).join("");
     var inp = $("buy-mint-input");
     if (inp) inp.placeholder = "BTC / ETH / SOL …";
