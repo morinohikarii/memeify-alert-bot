@@ -268,6 +268,8 @@ def _prune(grad, tracked):
 
 def check_graduations(cfg, state, fetch_pairs=None, now_ms=None,
                       force=False):
+    if (cfg or {}).get("mode") == "majors":
+        return {"alerts": [], "errors": [], "pools_checked": 0, "mints_checked": 0}
     """One graduation poll. Returns a summary dict; never raises.
 
     fetch_pairs(mints) -> DexScreener pair dicts (injectable for
