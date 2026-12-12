@@ -21,6 +21,8 @@
     title_dash: ["میمیفای — پنل پیپرتریدینگ", "Memeify — Paper Trading Panel", "Memeify — панель бумажной торговли", "Memeify — 模拟交易面板"],
     title_app: ["میمیفای — مینی‌اپ", "Memeify — Mini App", "Memeify — мини-приложение", "Memeify — 小程序"],
     brand: ["میمیفای", "Memeify", "Memeify", "Memeify"],
+    brand_coin: ["کوینفای", "Coinify", "Coinify", "Coinify"],
+    tagline_coin: ["کوین‌های اصلی بازار · پول کاملاً مجازی، بدون کیف پول واقعی", "Major market coins · fully virtual money, no real wallet", "Основные монеты рынка · полностью виртуальные деньги, без реального кошелька", "主流市场币种 · 完全虚拟资金，无真实钱包"],
     tagline: ["میم‌کوین‌های سولانا · پول کاملاً مجازی، بدون کیف پول واقعی", "Solana meme coins · fully virtual money, no real wallet", "Мемкоины Solana · полностью виртуальные деньги, без реального кошелька", "Solana 迷因币 · 完全虚拟资金，无真实钱包"],
     refresh: ["به‌روزرسانی", "Refresh", "Обновить", "刷新"],
     chart_link: ["📈 نمودار", "📈 Chart", "📈 График", "📈 图表"],
@@ -103,6 +105,7 @@
     ph_mint: ["آدرس mint…", "Mint address…", "Адрес mint…", "Mint 地址…"],
     ph_wallet: ["آدرس کیف‌پول…", "Wallet address…", "Адрес кошелька…", "钱包地址…"],
     me_h: ["💸 سبد من — ترید دستی", "💸 My portfolio — manual trading", "💸 Мой портфель — ручная торговля", "💸 我的组合 — 手动交易"],
+    me_sub_coin: ["پول مجازی خودت — جدا از سبد اصلی بات. هر ترید حداکثر ۱۰٬۰۰۰ دلار و حداکثر ۵ پوزیشن باز. پوزیشن‌های دستی با حد ضرر ۱۵٪، حد سود ۳۰٪ و حداکثر ۶۰ دقیقه خودکار بسته می‌شوند.", "Your own virtual money — separate from the bot's main portfolio. Max $10,000 per trade, up to 5 open positions. Manual positions auto-close at −15% stop-loss, +30% take-profit, or after 60 minutes.", "Ваши виртуальные деньги — отдельно от основного портфеля бота. Максимум $10,000 за сделку, до 5 открытых позиций. Ручные позиции закрываются при стоп-лоссе −15%, тейк-профите +30% или через 60 минут.", "你自己的虚拟资金——与机器人主组合分开。每笔最高 10,000 美元，最多 5 个持仓。手动仓位会在 -15% 止损、+30% 止盈或 60 分钟后自动平仓。"],
     me_sub: ["پول مجازی خودت — جدا از سبد اصلی بات. شارژ روزانه حداکثر ۱۰۰ دلار، سقف موجودی ۱٬۰۰۰ دلار. پوزیشن‌های دستی هم با حد ضرر ۸٪، حد سود ۵۰٪ و حداکثر ۶۰ دقیقه خودکار بسته می‌شوند.", "Your own virtual money — separate from the bot's main portfolio. Top up at most $100 per day, balance cap $1,000. Manual positions also auto-close at −8% stop-loss, +50% take-profit, or after 60 minutes.", "Ваши виртуальные деньги — отдельно от основного портфеля бота. Пополнение максимум $100 в день, лимит баланса $1,000. Ручные позиции также закрываются автоматически при стоп-лоссе −8%, тейк-профите +50% или через 60 минут.", "你自己的虚拟资金——与机器人主组合分开。每日最多充值 100 美元，余额上限 1,000 美元。手动仓位也会在 -8% 止损、+50% 止盈或 60 分钟后自动平仓。"],
     me_equity_lbl: ["ارزش کل سبد من", "My total portfolio value", "Общая стоимость моего портфеля", "我的组合总价值"],
     buy_practice: ["🛒 خرید تمرینی", "🛒 Practice buy", "🛒 Учебная покупка", "🛒 模拟买入"],
@@ -256,7 +259,9 @@
   function applyStatic() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
-    document.title = t(COMPACT ? "title_app" : "title_dash");
+    document.title = window.__majorsMode
+      ? t("brand_coin") + " — " + (COMPACT ? "Mini App" : "Panel")
+      : t(COMPACT ? "title_app" : "title_dash");
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     var nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -272,6 +277,14 @@
         n.nodeValue = lead + t(key) + tail;
       }
     });
+    if (window.__majorsMode) {
+      var bn = document.getElementById("brand-name");
+      if (bn) bn.textContent = t("brand_coin");
+      var bt = document.getElementById("brand-tagline");
+      if (bt) bt.textContent = t("tagline_coin");
+      var ms = document.getElementById("me-sub");
+      if (ms) ms.textContent = t("me_sub_coin");
+    }
     document.querySelectorAll("input[placeholder]").forEach(function (inp) {
       if (!inp.dataset.origPh) inp.dataset.origPh = inp.placeholder;
       inp.placeholder = trFa(inp.dataset.origPh);
@@ -701,6 +714,7 @@
   function renderMajors(d) {
     var sec = $("majors-section"), list = $("majors-list");
     if (!sec || !list || d.mode !== "majors" || !d.majors) return;
+    if (!window.__majorsMode) { window.__majorsMode = true; applyStatic(); }
     sec.style.display = "";
     var names = {BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",BNB:"BNB",XRP:"XRP",DOGE:"Dogecoin",ADA:"Cardano",TRX:"TRON",LINK:"Chainlink",AVAX:"Avalanche",SUI:"Sui",DOT:"Polkadot",LTC:"Litecoin",BCH:"Bitcoin Cash",NEAR:"NEAR",UNI:"Uniswap",ATOM:"Cosmos",ETC:"Ethereum Classic",XLM:"Stellar",FIL:"Filecoin"};
     list.innerHTML = Object.keys(names).filter(function (s) { return d.majors[s]; }).map(function (s) {
