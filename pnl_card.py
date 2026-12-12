@@ -1,6 +1,6 @@
 """Memeify — PnL share card (pure stdlib PNG, VIRTUAL money only).
 
-Renders an 800x450 PNG with zlib+struct only: cream the adminfy background,
+Renders an 800x450 PNG with zlib+struct only: cream Morify background,
 amber coin circle, teal arc, symbol, PnL $ and %, entry -> exit, and a
 "MEMEIFY - VIRTUAL / PAPER" label so the card can never be mistaken
 for real-money results. Text inside the image is ASCII/Latin + numbers
@@ -13,12 +13,12 @@ import zlib
 
 WIDTH, HEIGHT = 800, 450
 
-CREAM = (247, 242, 231)      # #f7f2e7-ish the adminfy cream
+CREAM = (247, 242, 231)      # #f7f2e7-ish Morify cream
 INK = (38, 42, 38)
 MUTED = (110, 112, 104)
 AMBER = (232, 163, 61)       # coin
 AMBER_DARK = (196, 128, 32)
-TEAL = (10, 125, 85)         # the adminfy teal/green accent
+TEAL = (10, 125, 85)         # Morify teal/green accent
 RED = (190, 60, 50)
 WHITE = (255, 255, 255)
 CARD = (255, 253, 248)
@@ -179,7 +179,7 @@ def _base_canvas():
     c = Canvas()
     c.rect(28, 28, WIDTH - 56, HEIGHT - 56, CARD)
     c.rect(28, 28, WIDTH - 56, 6, TEAL)
-    # amber coin + teal arc (the adminfy mark)
+    # amber coin + teal arc (Morify mark)
     cx, cy, r = 128, 140, 62
     c.ring_arc(cx, cy, r + 16, 10, TEAL, start_deg=-200, end_deg=55)
     c.circle(cx, cy, r, AMBER)
