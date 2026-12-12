@@ -7,9 +7,9 @@ host without tzdata. If Iran reintroduces DST this offset must be
 revisited.
 
 Itachi (the Grok practice bot) numbers are read READ-ONLY from its
-state files when they exist on this host (by default:
+state files when they exist on this host (on SG:
  /root/grok-paper-bot/state/ledger.json and
- /root/grok-paper-bot-v2/state/ledger.json). Usually they do
+ /root/grok-paper-bot-v2/state/ledger.json). Locally they usually do
 not exist — every read is try/except and the section is skipped
 gracefully. Paths are module constants so tests/deploy can override.
 """
@@ -146,7 +146,7 @@ def _itachi_lines(lang, sources=None):
 
 
 def _league_lines(cfg, state, prices, lang):
-    """League standings via paper.League (admin + strategy profiles)."""
+    """League standings via paper.League (Mori + strategy profiles)."""
     try:
         from paper import League, format_leaderboard
         entries = League(cfg).leaderboard(state, prices)
@@ -220,7 +220,7 @@ def build_daily_report(cfg, state, user_id, prices=None, lang="fa",
 def build_weekly_league(cfg, state, lang="fa", prices=None, now=None,
                         itachi_sources=None):
     """Friday league comparison for the admin: Memeify manual
-    portfolio + strategy profiles (paper.League leaderboard, the admin
+    portfolio + strategy profiles (paper.League leaderboard, Mori
     first-class) + Itachi v1/v2 when readable."""
     today = tehran_now(now).strftime("%Y-%m-%d")
     lines = [t(lang, "weekly_title", date=today), ""]
@@ -233,6 +233,6 @@ def build_weekly_league(cfg, state, lang="fa", prices=None, now=None,
 
 
 def is_admin(cfg, user_id):
-    """Admin = config admin_user_id when set, else ADMIN_USER_ID (storage)."""
+    """Admin = config admin_user_id when set, else Mori (storage)."""
     admin_id = (cfg or {}).get("admin_user_id") or ADMIN_USER_ID
     return str(user_id) == str(admin_id)
