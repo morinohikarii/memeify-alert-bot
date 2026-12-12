@@ -22,7 +22,14 @@ import math
 import uuid
 
 import paper as papermod
-from paper import BASE58_RE, MANUAL_MAX_USD, MANUAL_MIN_USD
+from paper import BASE58_RE, MANUAL_MIN_USD, manual_max_usd
+import re as _re
+MAJOR_MINT_RE = _re.compile(r"^MAJOR:[A-Z]{2,10}$")
+
+
+def _valid_mint(mint):
+    return bool(mint) and bool(BASE58_RE.match(str(mint))
+                               or MAJOR_MINT_RE.match(str(mint)))
 
 SETTING_KEYS = ("rug_auto_exit", "daily_report")
 DEFAULT_SETTINGS = {"rug_auto_exit": False, "daily_report": False}
@@ -33,7 +40,7 @@ ERR_SIDE = "سمت سفارش باید buy یا sell باشد"
 ERR_USD_NUMBER = "مبلغ باید عدد باشد"
 ERR_USD_POSITIVE = "مبلغ باید بزرگ‌تر از صفر باشد"
 ERR_BUY_MIN = f"حداقل مبلغ هر ترید دستی ${MANUAL_MIN_USD:,.0f} است"
-ERR_BUY_MAX = f"حداکثر مبلغ هر ترید دستی ${MANUAL_MAX_USD:,.0f} است"
+ERR_BUY_MAX = "حداکثر مبلغ هر ترید دستی $1,000 است"  # legacy; live cap via manual_max_usd(cfg)
 ERR_SELL_MIN = f"حداقل مبلغ فروش ${MANUAL_MIN_USD:,.0f} است"
 ERR_TRIGGER = "قیمت تریگر باید بزرگ‌تر از صفر باشد"
 ERR_TARGET = "قیمت هدف باید بزرگ‌تر از صفر باشد"
@@ -111,7 +118,7 @@ def list_limit_orders(pf):
 def add_limit_order(cfg, pf, mint, symbol, side, usd, trigger_price,
                     ttl_hours=None):
     """Add a limit order. Returns (order, error). No balance reserved."""
-    if not mint or not BASE58_RE.match(str(mint)):
+    if not _valid_mint(mint):
         return None, ERR_MINT
     side = str(side or "").strip().lower()
     if side not in ("buy", "sell"):
@@ -132,8 +139,9 @@ def add_limit_order(cfg, pf, mint, symbol, side, usd, trigger_price,
         if side == "buy":
             if amount < MANUAL_MIN_USD:
                 return None, ERR_BUY_MIN
-            if amount > MANUAL_MAX_USD:
-                return None, ERR_BUY_MAX
+            cap = manual_max_usd(cfg)
+            if amount > cap:
+                return None, f"حداکثر مبلغ هر ترید دستی ${cap:,.0f} است"
         elif amount < MANUAL_MIN_USD:
             return None, ERR_SELL_MIN
         amount = round(amount, 2)
@@ -181,7 +189,7 @@ def list_price_alerts(pf):
 
 def add_price_alert(cfg, pf, mint, symbol, target_price, direction):
     """Add a one-shot price alert. Returns (alert, error)."""
-    if not mint or not BASE58_RE.match(str(mint)):
+    if not _valid_mint(mint):
         return None, ERR_MINT
     direction = str(direction or "").strip().lower()
     if direction not in ("above", "below"):
