@@ -71,5 +71,7 @@
   "league": {
     "enabled": true,
     "strategies": {}
-  }
+  },
+  "notify_admin": true,
+  "extra_instances": []
 }
