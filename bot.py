@@ -75,6 +75,7 @@ import leaderboard as lb  # noqa: E402
 import risk  # noqa: E402
 import signal_channel  # noqa: E402
 import whale_alerts  # noqa: E402
+import majors  # noqa: E402
 import report as reportmod  # noqa: E402
 from storage import (ADMIN_USER_ID, load_config, load_state,
                      migrate_main_to_users, save_state)  # noqa: E402
@@ -353,7 +354,8 @@ def _toggle_btn(text, callback_data, on, danger_when_off=True):
     return btn
 
 
-def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False):
+def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False,
+                  mode="meme"):
     # Colour scheme (Bot API 9.4 styles, tasteful, not everything):
     # primary = main CTA (panel/mini-app, portfolio); toggles carry
     # their state colour; plain navigation stays uncoloured.
@@ -362,6 +364,31 @@ def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False):
     if PANEL_URL:
         rows.append([{"text": t(lang, "btn_panel"),
                       "web_app": {"url": PANEL_URL}, "style": "primary"}])
+    if mode == "majors":
+        rows += [
+            [{"text": majors.mt(lang, "btn_market"),
+              "callback_data": "market", "style": "primary"}],
+            [{"text": t(lang, "btn_portfolio"),
+              "callback_data": "portfolio", "style": "primary"},
+             {"text": t(lang, "btn_trades"), "callback_data": "trades"}],
+            [{"text": t(lang, "btn_leaderboard"),
+              "callback_data": "leaderboard"},
+             {"text": t(lang, "btn_journal"), "callback_data": "journal"}],
+            [{"text": t(lang, "btn_manual"), "callback_data": "manual"}],
+            [{"text": t(lang, "btn_report"), "callback_data": "report"},
+             {"text": t(lang, "btn_pnlcard"),
+              "callback_data": "pnlcard"}],
+            [{"text": t(lang, "btn_limits"), "callback_data": "limits"},
+             {"text": t(lang, "btn_palerts"),
+              "callback_data": "palerts"}],
+            [_toggle_btn(t(lang, "btn_daily_on" if daily_on
+                           else "btn_daily_off"),
+                         "daily_toggle", daily_on, danger_when_off=False)],
+            [_toggle_btn(toggle, "alerts_toggle", alerts_on)],
+            [{"text": t(lang, "btn_language"),
+              "callback_data": "language"}],
+        ]
+        return {"inline_keyboard": rows}
     return {"inline_keyboard": rows + [
         [{"text": t(lang, "btn_portfolio"), "callback_data": "portfolio",
           "style": "primary"},
@@ -425,7 +452,8 @@ def kb_for(cfg, state, user_id, lang):
     pf = _peek_portfolio(state, user_id)
     return main_keyboard(state.get("alerts_on", True), lang,
                          rug_on=get_setting(pf, "rug_auto_exit"),
-                         daily_on=get_setting(pf, "daily_report"))
+                         daily_on=get_setting(pf, "daily_report"),
+                         mode=majors.mode_of(cfg))
 
 
 def portfolio_keyboard(pf, lang="fa"):
@@ -533,7 +561,12 @@ def fmt_price(p):
     return f"${p:.8f}" if p < 0.01 else f"${p:,.4f}"
 
 
+CFG = {}
+
+
 def start_text(lang="fa"):
+    if majors.mode_of(CFG) == "majors":
+        return majors.mt(lang, "start")
     text = t(lang, "start") + "\n\n" + t(lang, "start_new")
     if PANEL_URL:
         text = text.replace("{panel_url}", PANEL_URL)
@@ -589,6 +622,8 @@ def trades_text(pf, limit=5, lang="fa"):
 
 
 def manual_help_text(lang="fa"):
+    if majors.mode_of(CFG) == "majors":
+        return majors.mt(lang, "manual_help")
     return (t(lang, "manual_help") + "\n\n" + t(lang, "help_new")
             + "\n" + t(lang, "disc_help") + "\n" + t(lang, "disc_limits"))
 
@@ -1153,6 +1188,8 @@ def _fetch_prices(cfg, mints, client=None):
     Fail-soft: a failed chunk just yields missing prices."""
     prices, liquidities = {}, {}
     mints = [m for m in dict.fromkeys(mints or []) if m]
+    prices.update(majors.prices_for_mints(mints))
+    mints = [m for m in mints if not majors.symbol_of_mint(m)]
     if not mints:
         return prices, liquidities
     if client is None:
@@ -1306,9 +1343,13 @@ def maybe_send_scheduled(cfg, state, tg, now=None):
         state["last_daily_report_date"] = now_tehran.strftime("%Y-%m-%d")
         admin_id = admin_id_of(cfg)
         if notify_admin(cfg):
-            tg.send(int(admin_id), reportmod.build_daily_report(
+            _daily = reportmod.build_daily_report(
                 cfg, state, admin_id, prices=live_prices(), lang="fa",
-                admin=True, now=now))
+                admin=True, now=now)
+            if majors.mode_of(cfg) == "majors":
+                _daily += "\n\n" + majors.summary_text(
+                    majors.fetch_tickers(), "fa")
+            tg.send(int(admin_id), _daily)
             sent.append((int(admin_id), "daily"))
         for uid, pf in list((state.get("users") or {}).items()):
             if str(uid) == admin_id or not isinstance(pf, dict):
@@ -1557,6 +1598,7 @@ def main():
         return 2
 
     cfg = load_config()
+    CFG.update(cfg)
     state = load_state()
     # Mori is an existing Persian-speaking user, not a first contact:
     # seed his preference once so Telegram language detection cannot
@@ -1789,6 +1831,9 @@ def main():
                     show(trades_text(pf, lang=lang), kb)
                 elif data == "manual":
                     show(manual_help_text(lang), kb)
+                elif data == "market":
+                    show(majors.market_text(majors.fetch_tickers(), lang),
+                         kb)
                 elif data == "filters":
                     show(filters_text(cfg, lang), kb)
                 elif data == "watch":
@@ -2086,7 +2131,8 @@ def main():
             except Exception as exc:
                 print(f"signal channel error: {exc}")
             try:
-                if bsc_scanner.chains_enabled(cfg).get("bsc"):
+                if (majors.mode_of(cfg) == "meme"
+                        and bsc_scanner.chains_enabled(cfg).get("bsc")):
                     for cand in bsc_scanner.scan_bsc_once(cfg, state):
                         if cand.get("error") or not cand.get("passed"):
                             continue
@@ -2165,6 +2211,37 @@ def main():
                     save_state(state)
             except Exception as exc:
                 print(f"orders cycle error: {exc}")
+            # majors signals (big move / RSI / MA cross) -> users +
+            # signal channel, deduped 6h per symbol+kind
+            if majors.mode_of(cfg) == "majors":
+                try:
+                    tickers = majors.fetch_tickers()
+                    closes = {sym: majors.fetch_closes(sym)
+                              for sym in majors.SYMBOLS}
+                    events = majors.dedupe_signals(
+                        state, majors.detect_signals(tickers, closes, cfg))
+                    chan = (cfg.get("signal_channel") or {})
+                    for ev in events:
+                        if state.get("alerts_on", True):
+                            for chat_id in broadcast_chats(cfg, state):
+                                _l = push_lang(cfg, state, chat_id)
+                                tg.send(chat_id, majors.signal_text(ev, _l)
+                                        + "\n" + majors.mt(_l, "disclaimer"))
+                        if chan.get("enabled") and chan.get("channel_id"):
+                            tg.send(chan["channel_id"],
+                                    majors.signal_text(ev, "fa") + "\n"
+                                    + majors.signal_text(ev, "en") + "\n"
+                                    + majors.mt("fa", "disclaimer"),
+                                    {"inline_keyboard": [[{
+                                        "text": "🤖 Memeify Trade",
+                                        "url": "https://t.me/"
+                                        + (me.get("result") or {}).get(
+                                            "username", ""),
+                                        "style": "primary"}]]})
+                    if events:
+                        save_state(state)
+                except Exception as exc:
+                    print(f"majors signal error: {exc}")
             # smart-money copy-trade alerts (only when a watchlist
             # exists — config + admin /smartadd list; with an empty
             # watchlist the watcher makes zero RPC calls). Individual
@@ -2173,6 +2250,8 @@ def main():
             try:
                 sm_client = LiveClient(cfg)
                 watcher = SmartMoneyWatcher(
+                    cfg, LiveClient(cfg), state, watchlist=[]) \
+                    if majors.mode_of(cfg) == "majors" else SmartMoneyWatcher(
                     cfg, sm_client, state,
                     watchlist=merged_watchlist(cfg, state))
                 if watcher.active:
@@ -2246,7 +2325,8 @@ def main():
             # inside run_discovery; <=5 pools, cached, 429 backoff).
             # New pending candidates notify the admin (fa) for review.
             try:
-                summary = run_discovery(cfg, state)
+                summary = ({"ran": False} if majors.mode_of(cfg) == "majors"
+                           else run_discovery(cfg, state))
                 if summary.get("candidates_new") and notify_admin(cfg):
                     admin_id = int(admin_id_of(cfg))
                     tg.send(admin_id, t(
@@ -2256,8 +2336,9 @@ def main():
                     save_state(state)
             except Exception as exc:
                 print(f"smart discovery error: {exc}")
-        # whale-buy + graduation alerts (interval-guarded in modules)
+        # whale-buy + graduation alerts (meme mode only)
         try:
+
             whale = whale_alerts.check_whale_alerts(cfg, state)
             for err in whale.get("errors", []):
                 print(f"whale: {err}")
