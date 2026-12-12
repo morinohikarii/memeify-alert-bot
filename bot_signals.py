@@ -7,9 +7,11 @@ Virtual money only; analysis is rule-based, never a prediction.
 """
 
 import json
+import os
 import time
 import urllib.request
 
+import ai_analysis
 import analysis_card
 import indicators
 import majors
@@ -22,6 +24,7 @@ GT_BASE = "https://api.geckoterminal.com/api/v2"
 GT_TFS = {"1m": ("minute", 1), "5m": ("minute", 5), "15m": ("minute", 15),
           "1h": ("hour", 1), "4h": ("hour", 4), "1d": ("day", 1)}
 _cache = {}
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def fetch_candles_for(cfg, mint, tf="15m", client=None, fetch_json=None):
@@ -104,6 +107,8 @@ def analysis_picker(cfg, state, uid, lang="fa"):
     buttons = [{"text": f"🔍 {sym}", "callback_data": f"ana:{mint}"}
                for mint, sym in choices]
     rows = _grid(buttons, 4 if majors.mode_of(cfg) == "majors" else 3)
+    rows.append([{"text": ai_analysis.at(lang, "btn_ai"),
+                  "callback_data": "aianalysis", "style": "primary"}])
     rows.append([{"text": t(lang, "btn_back_menu"),
                   "callback_data": "start_menu"}])
     text = indicators.it(lang, "choose_coin")
@@ -126,6 +131,108 @@ def analysis_payload(cfg, state, mint, lang="fa", tf="15m",
         except Exception:
             png = None
     return png, text
+
+
+# --------------------------------------------------------- AI analysis --
+def resolve_coin_arg(cfg, state, arg):
+    """Command arg -> mint: major symbol, known meme symbol, or mint."""
+    arg = (arg or "").strip()
+    if not arg:
+        return ""
+    if majors.is_major_symbol(arg) or majors.symbol_of_mint(arg):
+        return majors.mint_of(majors.symbol_of_mint(arg) or arg)
+    for mint, sym in coin_choices(cfg, state, 0):
+        if sym.upper() == arg.upper():
+            return mint
+    for item in reversed((state or {}).get("recent_alerts") or []):
+        if (item.get("symbol") or "").upper() == arg.upper() \
+                and item.get("mint"):
+            return item["mint"]
+    return arg
+
+
+def ai_picker(cfg, state, uid, lang="fa", base_dir=None):
+    """Coin picker for AI analysis, or the friendly coming-soon text
+    when no API key is installed on the server yet."""
+    back = [{"text": t(lang, "btn_back_menu"),
+             "callback_data": "start_menu"}]
+    if not ai_analysis.has_key(cfg, base_dir or BASE_DIR):
+        return ai_analysis.at(lang, "ai_coming_soon"), \
+            {"inline_keyboard": [[
+                {"text": indicators.it(lang, "btn_analysis"),
+                 "callback_data": "analysis", "style": "primary"}],
+                back]}
+    choices = coin_choices(cfg, state, uid)
+    buttons = [{"text": f"🤖 {sym}", "callback_data": f"aiana:{mint}"}
+               for mint, sym in choices]
+    rows = _grid(buttons, 4 if majors.mode_of(cfg) == "majors" else 3)
+    rows.append(back)
+    limit = int(ai_analysis.ai_config(cfg).get("daily_limit") or 5)
+    text = ai_analysis.at(lang, "ai_choose", limit=limit)
+    if majors.mode_of(cfg) != "majors":
+        text += "\n" + ai_analysis.at(lang, "ai_usage_hint")
+    return text, {"inline_keyboard": rows}
+
+
+def _ai_extras(cfg, state, mint):
+    """(change24h_pct, volume_usd, radar_score, liquidity_usd).
+
+    Majors: Binance ticker. Memes: DexScreener pair + rug-radar score
+    (recent-alert score when known, else a fresh score_mint). All
+    fail-soft: missing pieces are simply left out of the snapshot.
+    """
+    sym = majors.symbol_of_mint(mint)
+    if sym:
+        tick = (majors.fetch_tickers() or {}).get(sym) or {}
+        return (tick.get("change24h_pct"), tick.get("volume_usd"),
+                None, None)
+    change = volume = liquidity = radar = None
+    for item in reversed((state or {}).get("recent_alerts") or []):
+        if item.get("mint") == mint and item.get("radar_score") is not None:
+            radar = item["radar_score"]
+            break
+    try:
+        client = LiveClient(cfg)
+        pair = best_solana_pair(client.token_pairs(mint) or [])
+        if pair:
+            change = (pair.get("priceChange") or {}).get("h24")
+            volume = (pair.get("volume") or {}).get("h24")
+            liquidity = (pair.get("liquidity") or {}).get("usd")
+        if radar is None:
+            from rug_radar import score_mint
+            scored = score_mint(client, mint, has_profile=False,
+                                boosted=False)
+            if scored and not scored.get("error"):
+                radar = scored.get("score")
+                if liquidity is None:
+                    liquidity = scored.get("liquidity_usd")
+    except Exception:
+        pass
+    return change, volume, radar, liquidity
+
+
+def ai_payload(cfg, state, uid, mint, lang="fa", tf="15m",
+               candle_fn=None, extras_fn=None, llm_post=None,
+               base_dir=None, now=None):
+    """Localized AI-analysis text for one coin/token (never raises)."""
+    mint = resolve_coin_arg(cfg, state, mint)
+    if not ai_analysis.has_key(cfg, base_dir or BASE_DIR):
+        return ai_analysis.at(lang, "ai_coming_soon")
+    candles = (candle_fn or fetch_candles_for)(cfg, mint, tf)
+    symbol = symbol_for(cfg, state, mint)
+    result = indicators.analyze(candles or [], symbol)
+    if not result.get("ok"):
+        return indicators.it(lang, "not_enough")
+    change, volume, radar, liquidity = (extras_fn or _ai_extras)(
+        cfg, state, mint)
+    snapshot = ai_analysis.build_snapshot(
+        symbol, mint, majors.mode_of(cfg), result, candles,
+        change24h_pct=change, volume_usd=volume, radar_score=radar,
+        liquidity_usd=liquidity)
+    _status, text = ai_analysis.analyze_with_ai(
+        cfg, state, uid, snapshot, lang,
+        base_dir=base_dir or BASE_DIR, http_post=llm_post, now=now)
+    return text
 
 
 def signals_screen(cfg, state, uid, lang="fa"):
@@ -167,14 +274,27 @@ def handle_callback(cfg, state, uid, data, lang="fa"):
     pf = get_user_portfolio(state, uid, cfg)
     if data == "analysis":
         return analysis_picker(cfg, state, uid, lang)
+    if data == "aianalysis":
+        return ai_picker(cfg, state, uid, lang)
+    if data.startswith("aiana:"):
+        mint = data[len("aiana:"):]
+        text = ai_payload(cfg, state, uid, mint, lang)
+        markup = {"inline_keyboard": [[
+            {"text": indicators.it(lang, "btn_analysis"),
+             "callback_data": f"ana:{mint}"},
+            {"text": t(lang, "btn_back_menu"),
+             "callback_data": "start_menu"}]]}
+        return text, markup
     if data.startswith("ana:"):
         mint = data[4:]
         png, text = analysis_payload(cfg, state, mint, lang)
         markup = {"inline_keyboard": [[
-            {"text": indicators.it(lang, "btn_signals"),
-             "callback_data": "signals"},
-            {"text": t(lang, "btn_back_menu"),
-             "callback_data": "start_menu"}]]}
+            {"text": ai_analysis.at(lang, "btn_ai"),
+             "callback_data": f"aiana:{mint}", "style": "primary"}],
+            [{"text": indicators.it(lang, "btn_signals"),
+              "callback_data": "signals"},
+             {"text": t(lang, "btn_back_menu"),
+              "callback_data": "start_menu"}]]}
         if png:
             return ("photo", png, text, markup)
         return text, markup
