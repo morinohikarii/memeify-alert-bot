@@ -3,10 +3,10 @@
 
 One shared script, run per instance on the server:
 
-  ai_autopost.py --instance-dir /root/your-majors-bot \
-      --channel @YourMajorsChannel --bot-url https://t.me/YourMajorsBot
-  ai_autopost.py --instance-dir /root/your-meme-bot \
-      --channel @YourMemeChannel --bot-url https://t.me/YourMemeBot
+  ai_autopost.py --instance-dir /root/coinify-bot \
+      --channel @ExampleChannel --bot-url https://t.me/ExampleBot
+  ai_autopost.py --instance-dir /root/meme-alert-bot-2 \
+      --channel @ExampleMemeChannel --bot-url https://t.me/ExampleMemeBot
 
 Mode comes from the instance config.json ("majors" or "meme"):
   majors — Binance tickers: BTC/ETH/SOL + biggest 24h mover + RSI(1h).
@@ -41,6 +41,8 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ai_analysis
+import analysis_card
+import indicators
 import majors
 
 TEHRAN = timezone(timedelta(hours=3, minutes=30))
@@ -152,11 +154,75 @@ def format_post(mode, llm_text):
     return f"{title}\n\n{body}\n\n{DISCLAIMER}"
 
 
-def post_to_channel(token, channel, text, bot_url, panel_url):
+def fit_caption(text, limit=1024):
+    """Telegram photo caption limit; keep disclaimer tail."""
+    if len(text) <= limit:
+        return text
+    tail = "\n\n" + DISCLAIMER
+    keep = limit - len(tail) - 1
+    return text[:keep].rstrip() + "…" + tail
+
+
+def make_photo(mode, snapshot):
+    """Chart/analysis card PNG; None on any failure (text fallback)."""
+    try:
+        if mode == "majors":
+            candles = majors.fetch_candles("BTC", "1h", 120) or []
+            result = indicators.analyze(candles, "BTC")
+            if not result.get("ok", True) and not candles:
+                return None
+            return analysis_card.render_analysis_card(result, candles, "1h")
+        top = ((snapshot or {}).get("latest_radar_scores") or [{}])[0]
+        alert = ((snapshot or {}).get("latest_alerts") or [{}])[0]
+        symbol = top.get("symbol") or alert.get("symbol") or "MEME"
+        score = top.get("score") or alert.get("radar_score") or 0
+        result = {"symbol": symbol, "bias": "bullish" if score >= 70
+                  else "neutral", "confidence": int(score or 0),
+                  "price": alert.get("price_usd"),
+                  "trend": "radar " + str(score)}
+        return analysis_card.render_analysis_card(result, [], "radar")
+    except Exception:
+        return None
+
+
+def _send_photo(token, channel, photo, caption, rows):
+    boundary = "----memeifyphoto"
+    parts = []
+    for name, value in (("chat_id", channel), ("caption", caption),
+                        ("parse_mode", "HTML"),
+                        ("reply_markup",
+                         json.dumps({"inline_keyboard": rows}))):
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; "
+                     f'name="{name}"\r\n\r\n{value}\r\n'.encode())
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; "
+                 'name="photo"; filename="analysis.png"\r\n'
+                 "Content-Type: image/png\r\n\r\n".encode()
+                 + photo + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendPhoto",
+        data=b"".join(parts),
+        headers={"Content-Type":
+                 f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        resp = json.load(r)
+    if not resp.get("ok"):
+        raise RuntimeError(f"telegram: {resp.get('description')}")
+    return resp["result"]["message_id"]
+
+
+def post_to_channel(token, channel, text, bot_url, panel_url=None,
+                    photo=None):
+    # panel_url (website) is ignored: channel buttons deep-link into
+    # the bot mini-app (Telegram rejects web_app in channel posts).
+    import signal_channel
     rows = [[{"text": "🤖 ربات / Bot", "url": bot_url, "style": "primary"}]]
-    if panel_url:
-        rows.append([{"text": "📊 پنل / Panel", "url": panel_url,
+    deep = signal_channel.miniapp_deep_link(bot_url)
+    if deep:
+        rows.append([{"text": "📊 پنل / Panel", "url": deep,
                       "style": "primary"}])
+    if photo:
+        return _send_photo(token, channel, photo, fit_caption(text), rows)
     payload = {"chat_id": channel, "text": text, "parse_mode": "HTML",
                "disable_web_page_preview": True,
                "reply_markup": {"inline_keyboard": rows}}
@@ -220,8 +286,13 @@ def run(instance_dir, channel, bot_url, panel_url, force=False,
         return "dry-run", post
     with open(os.path.join(instance_dir, "token.txt"), encoding="utf-8") as f:
         token = f.read().strip()
-    mid = (poster or post_to_channel)(token, channel, post, bot_url,
-                                      panel_url)
+    photo = make_photo(mode, snap)
+    try:
+        mid = (poster or post_to_channel)(token, channel, post, bot_url,
+                                          panel_url, photo=photo)
+    except TypeError:
+        mid = (poster or post_to_channel)(token, channel, post, bot_url,
+                                          panel_url)
     os.makedirs(os.path.dirname(state_path), exist_ok=True)
     with open(state_path, "w", encoding="utf-8") as f:
         json.dump({"snapshot": snap, "fingerprint": fingerprint(snap),
@@ -236,7 +307,8 @@ def main(argv=None):
     ap.add_argument("--channel", required=True)
     ap.add_argument("--bot-url", required=True)
     ap.add_argument("--panel-url",
-                    default="https://memeify.morifyofficial.cv")
+                    default=None, help="deprecated: panel button deep-links "
+                    "into the bot mini-app")
     ap.add_argument("--force", action="store_true",
                     help="ignore dedupe + 09:00-slot skip")
     ap.add_argument("--dry-run", action="store_true")
