@@ -89,6 +89,36 @@
     ind_ma7: ["MA7 میانگین ۷", "MA7", "MA7", "MA7"],
     ind_ma25: ["MA25 میانگین ۲۵", "MA25", "MA25", "MA25"],
     ind_rsi: ["RSI شاخص قدرت نسبی", "RSI", "RSI", "RSI"],
+    ind_ema: ["EMA 9/21", "EMA 9/21", "EMA 9/21", "EMA 9/21"],
+    ind_bb: ["بولینگر", "Bollinger", "Боллинджер", "布林带"],
+    ind_macd: ["MACD", "MACD", "MACD", "MACD"],
+    ind_stoch: ["استوکاستیک", "Stochastic", "Стохастик", "随机指标"],
+    ind_vwap: ["VWAP", "VWAP", "VWAP", "VWAP"],
+    ind_sr: ["حمایت/مقاومت", "Support/Resistance", "Поддержка/Сопротивление", "支撑/阻力"],
+    ind_patterns: ["الگوها", "Patterns", "Паттерны", "形态"],
+    analysis_title: ["🔍 تحلیل تکنیکال", "🔍 Technical analysis", "🔍 Тех. анализ", "🔍 技术分析"],
+    analysis_card_btn: ["🖼️ کارت تحلیل (عکس)", "🖼️ Analysis card (image)", "🖼️ Карточка анализа (картинка)", "🖼️ 分析卡片（图片）"],
+    signals_title: ["🧠 سیگنال‌ساز", "🧠 Signal builder", "🧠 Конструктор сигналов", "🧠 信号构建器"],
+    signals_sub: ["قانون بساز: شرط‌ها + هشدار یا خرید/فروش مجازی. حداکثر ۳ شرط و ۱۰ قانون.", "Build a rule: conditions + alert or paper buy/sell. Max 3 conditions, 10 rules.", "Создайте правило: условия + оповещение или бумажная сделка. До 3 условий, 10 правил.", "创建规则：条件 + 提醒或模拟买卖。最多3个条件、10条规则。"],
+    cond_type: ["نوع شرط", "Condition", "Условие", "条件"],
+    cond_value: ["مقدار", "Value", "Значение", "数值"],
+    logic_and: ["همه‌ی شرط‌ها (AND)", "All conditions (AND)", "Все условия (AND)", "全部条件 (AND)"],
+    logic_or: ["هر کدام (OR)", "Any condition (OR)", "Любое условие (OR)", "任一条件 (OR)"],
+    action_alert: ["🔔 فقط هشدار", "🔔 Alert only", "🔔 Только оповещение", "🔔 仅提醒"],
+    action_buy: ["🟢 خرید مجازی", "🟢 Paper buy", "🟢 Бумажная покупка", "🟢 模拟买入"],
+    action_sell: ["🔴 فروش مجازی", "🔴 Paper sell", "🔴 Бумажная продажа", "🔴 模拟卖出"],
+    rule_amount: ["مبلغ خرید ($)", "Buy amount ($)", "Сумма покупки ($)", "买入金额 ($)"],
+    rule_create: ["ساخت قانون", "Create rule", "Создать правило", "创建规则"],
+    rule_created: ["✅ قانون ساخته شد", "✅ Rule created", "✅ Правило создано", "✅ 规则已创建"],
+    rules_none: ["هنوز قانونی نداری.", "No rules yet.", "Правил пока нет.", "还没有规则。"],
+    rules_auth: ["برای قانون‌ها این صفحه را از مینی‌اپ تلگرام باز کن.", "Open this page in the Telegram mini-app to manage rules.", "Откройте страницу в мини-приложении Telegram для правил.", "请在 Telegram 小程序中打开此页面管理规则。"],
+    backtest_btn: ["🧪 بک‌تست این قانون/قالب", "🧪 Backtest", "🧪 Бэктест", "🧪 回测"],
+    preset_lbl: ["قالب آماده", "Preset", "Шаблон", "预设"],
+    bias_bullish: ["🟢 صعودی", "🟢 Bullish", "🟢 Бычий", "🟢 看涨"],
+    bias_bearish: ["🔴 نزولی", "🔴 Bearish", "🔴 Медвежий", "🔴 看跌"],
+    bias_neutral: ["🟡 خنثی", "🟡 Neutral", "🟡 Нейтральный", "🟡 中性"],
+    support_lbl: ["حمایت", "Support", "Поддержка", "支撑"],
+    resistance_lbl: ["مقاومت", "Resistance", "Сопротивление", "阻力"],
     mode_market: ["مارکت", "Market", "По рынку", "市价"],
     mode_limit: ["لیمیت", "Limit", "Лимитная", "限价"],
     trigger_price: ["قیمت تریگر ($)", "Trigger price ($)", "Цена срабатывания ($)", "触发价格 ($)"],
@@ -261,7 +291,7 @@
     return String(state.mint || "").toUpperCase().indexOf("MAJOR:") === 0;
   }
   function loadIndicators() {
-    var d = { ma7: true, ma25: true, rsi: false };
+    var d = { ma7: true, ma25: true, rsi: false, ema: true, bb: false, macd: false, stoch: false, vwap: false, sr: true, patterns: true };
     try {
       var saved = JSON.parse(window.localStorage.getItem("memeify-indicators") || "null");
       if (saved) for (var k in d) if (typeof saved[k] === "boolean") d[k] = saved[k];
@@ -316,6 +346,7 @@
     setText("rule-tp-lbl", t("tp_lbl"));
     setText("rule-trail-lbl", t("trail_lbl"));
     setText("radar-title", t("radar_breakdown"));
+    setText("analysis-title", t("analysis_title"));
     setText("my-trades-title", t("my_trades_title"));
     setText("my-orders-title", t("my_orders_title"));
     setText("my-alerts-title", t("my_alerts_title"));
@@ -337,6 +368,7 @@
     try { window.localStorage.setItem("memeify-lang", lang); } catch (e) {}
     applyLabels();
     renderStats(); renderPicker(); renderOrder(); renderTokenExtra(); draw();
+    loadAnalysis(); renderSignalBuilder();
   }
 
   /* ---------- stats header ---------- */
@@ -459,11 +491,165 @@
     }
     return out;
   }
-  var IND_COLORS = { ma7: "#f59e0b", ma25: "#7c3aed", rsi: "#2563eb" };
+
+  function emaSeries(candles, period) {
+    var k = 2 / (period + 1), ema = null, out = [];
+    candles.forEach(function (c, i) {
+      ema = ema === null ? c.c : c.c * k + ema * (1 - k);
+      out.push(i >= period - 1 ? ema : null);
+    });
+    return out;
+  }
+  function macdSeries(candles) {
+    var ef = emaSeries(candles, 12), es = emaSeries(candles, 26);
+    var macd = candles.map(function (c, i) {
+      return (ef[i] != null && es[i] != null) ? ef[i] - es[i] : null;
+    });
+    var vals = macd.filter(function (v) { return v != null; });
+    var k = 2 / 10, ema = null, sigVals = [];
+    vals.forEach(function (v, i) {
+      ema = ema === null ? v : v * k + ema * (1 - k);
+      sigVals.push(i >= 8 ? ema : null);
+    });
+    var signal = [], hist = [], j = 0;
+    macd.forEach(function (v) {
+      if (v == null) { signal.push(null); hist.push(null); return; }
+      signal.push(sigVals[j]);
+      hist.push(sigVals[j] == null ? null : v - sigVals[j]);
+      j++;
+    });
+    return { macd: macd, signal: signal, hist: hist };
+  }
+  function bbSeries(candles, period, mult) {
+    period = period || 20; mult = mult || 2;
+    var mid = smaSeries(candles, period);
+    var upper = [], lower = [];
+    candles.forEach(function (c, i) {
+      if (i < period - 1) { upper.push(null); lower.push(null); return; }
+      var mean = mid[i], varSum = 0;
+      for (var j = i - period + 1; j <= i; j++)
+        varSum += Math.pow(candles[j].c - mean, 2);
+      var sd = Math.sqrt(varSum / period);
+      upper.push(mean + mult * sd); lower.push(mean - mult * sd);
+    });
+    return { upper: upper, mid: mid, lower: lower };
+  }
+  function stochSeries(candles) {
+    var raw = candles.map(function (c, i) {
+      if (i < 13) return null;
+      var hi = -Infinity, lo = Infinity;
+      for (var j = i - 13; j <= i; j++) {
+        hi = Math.max(hi, candles[j].h); lo = Math.min(lo, candles[j].l);
+      }
+      return hi === lo ? 50 : 100 * (c.c - lo) / (hi - lo);
+    });
+    function smooth(series, p) {
+      var vals = [];
+      series.forEach(function (v, i) { if (v != null) vals.push([i, v]); });
+      var out = candles.map(function () { return null; });
+      vals.forEach(function (pair, idx) {
+        if (idx >= p - 1) {
+          var s = 0;
+          for (var j = idx - p + 1; j <= idx; j++) s += vals[j][1];
+          out[pair[0]] = s / p;
+        }
+      });
+      return out;
+    }
+    var k = smooth(raw, 3);
+    return { k: k, d: smooth(k, 3) };
+  }
+  function vwapSeries(candles) {
+    var pv = 0, vol = 0;
+    return candles.map(function (c) {
+      pv += (c.h + c.l + c.c) / 3 * (c.v || 0);
+      vol += c.v || 0;
+      return vol > 0 ? pv / vol : null;
+    });
+  }
+  function swingPoints(candles) {
+    var pts = [];
+    for (var i = 3; i < candles.length - 3; i++) {
+      var isHigh = true, isLow = true;
+      for (var j = i - 3; j <= i + 3; j++) {
+        if (j === i) continue;
+        if (candles[j].h > candles[i].h) isHigh = false;
+        if (candles[j].l < candles[i].l) isLow = false;
+      }
+      if (isHigh) pts.push({ i: i, p: candles[i].h, kind: "high" });
+      if (isLow) pts.push({ i: i, p: candles[i].l, kind: "low" });
+    }
+    return pts;
+  }
+  function srLevels(candles) {
+    if (!candles.length) return { support: [], resistance: [] };
+    var price = candles[candles.length - 1].c, clusters = [];
+    swingPoints(candles).forEach(function (pt) {
+      var placed = false;
+      clusters.forEach(function (cl) {
+        if (!placed && Math.abs(pt.p - cl.p) / cl.p * 100 <= 0.6) {
+          cl.p = (cl.p * cl.n + pt.p) / (cl.n + 1); cl.n++; placed = true;
+        }
+      });
+      if (!placed) clusters.push({ p: pt.p, n: 1 });
+    });
+    return {
+      support: clusters.map(function (c) { return c.p; })
+        .filter(function (p) { return p < price; })
+        .sort(function (a, b) { return b - a; }).slice(0, 3),
+      resistance: clusters.map(function (c) { return c.p; })
+        .filter(function (p) { return p > price; })
+        .sort(function (a, b) { return a - b; }).slice(0, 3)
+    };
+  }
+  function patternMarks(candles) {
+    var out = [];
+    for (var i = Math.max(1, candles.length - 60); i < candles.length; i++) {
+      var c = candles[i], prev = candles[i - 1];
+      var rng = c.h - c.l;
+      if (rng <= 0) continue;
+      var body = Math.abs(c.c - c.o);
+      var upper = c.h - Math.max(c.o, c.c);
+      var lower = Math.min(c.o, c.c) - c.l;
+      if (lower >= 2 * body && upper <= 0.5 * body && body > 0.02 * rng)
+        out.push({ i: i, kind: "hammer", dir: 1 });
+      else if (upper >= 2 * body && lower <= 0.5 * body)
+        out.push({ i: i, kind: "shooting_star", dir: -1 });
+      else if (body <= 0.1 * rng) out.push({ i: i, kind: "doji", dir: 0 });
+      if (prev.c < prev.o && c.c > c.o && c.c >= prev.o && c.o <= prev.c)
+        out.push({ i: i, kind: "bullish_engulfing", dir: 1 });
+      else if (prev.c > prev.o && c.c < c.o && c.c <= prev.o && c.o >= prev.c)
+        out.push({ i: i, kind: "bearish_engulfing", dir: -1 });
+    }
+    return out;
+  }
+  function divergenceLine(candles) {
+    var rsi = rsiSeries(candles, 14);
+    var lows = swingPoints(candles).filter(function (p) {
+      return p.kind === "low" && rsi[p.i] != null;
+    });
+    var highs = swingPoints(candles).filter(function (p) {
+      return p.kind === "high" && rsi[p.i] != null;
+    });
+    if (lows.length >= 2) {
+      var a = lows[lows.length - 2], b = lows[lows.length - 1];
+      if (b.p < a.p && rsi[b.i] > rsi[a.i])
+        return { kind: "bullish", i1: a.i, p1: a.p, i2: b.i, p2: b.p };
+    }
+    if (highs.length >= 2) {
+      var c = highs[highs.length - 2], d = highs[highs.length - 1];
+      if (d.p > c.p && rsi[d.i] < rsi[c.i])
+        return { kind: "bearish", i1: c.i, p1: c.p, i2: d.i, p2: d.p };
+    }
+    return null;
+  }
+  var IND_COLORS = { ma7: "#f59e0b", ma25: "#7c3aed", rsi: "#2563eb", ema9: "#0891b2", ema21: "#db2777", bb: "#64748b", macd: "#2563eb", macdSig: "#f59e0b", stochK: "#2563eb", stochD: "#db2777", vwap: "#9333ea" };
   function draw() {
     var candles = state.candles;
     var wrap = canvas.parentElement;
-    var W = wrap.clientWidth, H = state.ind.rsi ? 430 : 340;
+    var subCount = (state.ind.rsi ? 1 : 0) + (state.ind.macd ? 1 : 0)
+      + (state.ind.stoch ? 1 : 0);
+    var W = wrap.clientWidth, H = 340 + subCount * 90;
     canvas.style.height = H + "px";
     var dpr = window.devicePixelRatio || 1;
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
@@ -476,11 +662,11 @@
 
     var axisW = 66, timeH = 22;
     var plotW = W - axisW, plotH = H - timeH;
-    var rsiH = state.ind.rsi ? 64 : 0;
-    var volH = Math.round((plotH - rsiH) * 0.16);
-    var priceH = plotH - volH - rsiH - (rsiH ? 12 : 6);
+    var subH = subCount ? subCount * 76 : 0;
+    var volH = Math.round((plotH - subH) * 0.16);
+    var priceH = plotH - volH - subH - (subH ? 12 : 6);
     var volBottom = priceH + 6 + volH;
-    var rsiTop = volBottom + 6;
+    var subTop = volBottom + 6;
     var lo = Infinity, hi = -Infinity, vmax = 0;
     candles.forEach(function (c) {
       lo = Math.min(lo, c.l); hi = Math.max(hi, c.h);
@@ -552,9 +738,86 @@
       if (started) ctx.stroke();
       ctx.lineWidth = 1;
     });
+    function drawLine(series, color, width, dash) {
+      ctx.strokeStyle = color; ctx.lineWidth = width || 1.4;
+      if (dash) ctx.setLineDash(dash);
+      ctx.beginPath();
+      var started = false;
+      series.forEach(function (v, i) {
+        if (v == null) return;
+        if (!started) { ctx.moveTo(x(i), y(v)); started = true; }
+        else ctx.lineTo(x(i), y(v));
+      });
+      if (started) ctx.stroke();
+      ctx.setLineDash([]); ctx.lineWidth = 1;
+    }
+    if (state.ind.ema) {
+      drawLine(emaSeries(candles, 9), IND_COLORS.ema9);
+      drawLine(emaSeries(candles, 21), IND_COLORS.ema21);
+    }
+    if (state.ind.bb) {
+      var bb = bbSeries(candles);
+      drawLine(bb.upper, IND_COLORS.bb, 1.2, [5, 4]);
+      drawLine(bb.mid, IND_COLORS.bb, 1);
+      drawLine(bb.lower, IND_COLORS.bb, 1.2, [5, 4]);
+    }
+    if (state.ind.vwap) drawLine(vwapSeries(candles), IND_COLORS.vwap, 1.6);
+    if (state.ind.sr) {
+      var sr = srLevels(candles);
+      ctx.font = "10px Vazirmatn, system-ui, sans-serif";
+      sr.support.forEach(function (p) {
+        if (p < lo || p > hi) return;
+        ctx.strokeStyle = gain; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(0, y(p)); ctx.lineTo(plotW, y(p));
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = gain; ctx.textAlign = "left";
+        ctx.fillText(t("support_lbl") + " " + fmtAxisPrice(p), 4, y(p) - 6);
+      });
+      sr.resistance.forEach(function (p) {
+        if (p < lo || p > hi) return;
+        ctx.strokeStyle = loss; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(0, y(p)); ctx.lineTo(plotW, y(p));
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = loss; ctx.textAlign = "left";
+        ctx.fillText(t("resistance_lbl") + " " + fmtAxisPrice(p), 4, y(p) - 6);
+      });
+      ctx.font = "11px Vazirmatn, system-ui, sans-serif";
+    }
+    if (state.ind.patterns) {
+      patternMarks(candles).forEach(function (m) {
+        var cnd = candles[m.i];
+        var col = m.dir > 0 ? gain : m.dir < 0 ? loss : dim;
+        var my = m.dir >= 0 ? y(cnd.l) + 12 : y(cnd.h) - 12;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        if (m.dir >= 0) {
+          ctx.moveTo(x(m.i), my - 6); ctx.lineTo(x(m.i) - 5, my + 4);
+          ctx.lineTo(x(m.i) + 5, my + 4);
+        } else {
+          ctx.moveTo(x(m.i), my + 6); ctx.lineTo(x(m.i) - 5, my - 4);
+          ctx.lineTo(x(m.i) + 5, my - 4);
+        }
+        ctx.closePath(); ctx.fill();
+        if (m.i >= candles.length - 3) {
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(m.kind.replace(/_/g, " "), x(m.i),
+                       my + (m.dir >= 0 ? 14 : -14));
+        }
+      });
+      var div = divergenceLine(candles);
+      if (div) {
+        ctx.strokeStyle = div.kind === "bullish" ? gain : loss;
+        ctx.lineWidth = 1.6; ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x(div.i1), y(div.p1));
+        ctx.lineTo(x(div.i2), y(div.p2));
+        ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+      }
+    }
     /* RSI sub-panel below volume */
     if (state.ind.rsi) {
       var rsi = rsiSeries(candles, 14);
+      var rsiH = 64, rsiTop = subTop;
       var ry = function (v) { return rsiTop + (100 - v) / 100 * rsiH; };
       ctx.strokeStyle = border;
       ctx.beginPath(); ctx.moveTo(0, rsiTop + 0.5); ctx.lineTo(plotW, rsiTop + 0.5); ctx.stroke();
@@ -577,6 +840,69 @@
       });
       if (rStarted) ctx.stroke();
       ctx.lineWidth = 1;
+    }
+    var nextSubTop = subTop + (state.ind.rsi ? 76 : 0);
+    if (state.ind.macd) {
+      var m = macdSeries(candles), mTop = nextSubTop, mH = 64;
+      var mVals = m.macd.concat(m.signal).concat(m.hist)
+        .filter(function (v) { return v != null; });
+      var mMax = Math.max.apply(null, mVals.map(Math.abs).concat([1e-12]));
+      var my2 = function (v) { return mTop + mH / 2 - v / mMax * (mH / 2 - 4); };
+      ctx.strokeStyle = border;
+      ctx.beginPath(); ctx.moveTo(0, mTop + 0.5); ctx.lineTo(plotW, mTop + 0.5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, my2(0)); ctx.lineTo(plotW, my2(0)); ctx.stroke();
+      m.hist.forEach(function (v, i) {
+        if (v == null) return;
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = v >= 0 ? gain : loss;
+        ctx.fillRect(x(i) - bodyW / 2, Math.min(my2(0), my2(v)),
+                     bodyW, Math.max(1, Math.abs(my2(v) - my2(0))));
+      });
+      ctx.globalAlpha = 1;
+      [["macd", IND_COLORS.macd], ["signal", IND_COLORS.macdSig]]
+        .forEach(function (pair) {
+          ctx.strokeStyle = pair[1]; ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          var started = false;
+          m[pair[0]].forEach(function (v, i) {
+            if (v == null) return;
+            if (!started) { ctx.moveTo(x(i), my2(v)); started = true; }
+            else ctx.lineTo(x(i), my2(v));
+          });
+          if (started) ctx.stroke();
+          ctx.lineWidth = 1;
+        });
+      ctx.fillStyle = IND_COLORS.macd; ctx.textAlign = "left";
+      ctx.textBaseline = "top"; ctx.fillText("MACD", 4, mTop + 3);
+      nextSubTop += 76;
+    }
+    if (state.ind.stoch) {
+      var st = stochSeries(candles), sTop = nextSubTop, sH = 64;
+      var sy2 = function (v) { return sTop + (100 - v) / 100 * sH; };
+      ctx.strokeStyle = border;
+      ctx.beginPath(); ctx.moveTo(0, sTop + 0.5); ctx.lineTo(plotW, sTop + 0.5); ctx.stroke();
+      ctx.setLineDash([3, 3]);
+      [20, 80].forEach(function (lvl) {
+        ctx.beginPath(); ctx.moveTo(0, sy2(lvl)); ctx.lineTo(plotW, sy2(lvl)); ctx.stroke();
+        ctx.fillStyle = dim; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        ctx.fillText(String(lvl), plotW + 6, sy2(lvl));
+      });
+      ctx.setLineDash([]);
+      [["k", IND_COLORS.stochK], ["d", IND_COLORS.stochD]]
+        .forEach(function (pair) {
+          ctx.strokeStyle = pair[1]; ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          var started = false;
+          st[pair[0]].forEach(function (v, i) {
+            if (v == null) return;
+            if (!started) { ctx.moveTo(x(i), sy2(v)); started = true; }
+            else ctx.lineTo(x(i), sy2(v));
+          });
+          if (started) ctx.stroke();
+          ctx.lineWidth = 1;
+        });
+      ctx.fillStyle = IND_COLORS.stochK; ctx.textAlign = "left";
+      ctx.textBaseline = "top"; ctx.fillText("STOCH", 4, sTop + 3);
     }
     /* last price line + tag */
     var last = candles[candles.length - 1];
@@ -622,6 +948,21 @@
         parts.push('<span style="color:' + IND_COLORS[cfg[0]] + '">● ' +
           cfg[0].toUpperCase() + " <b>" + (v == null ? "—" : fmtAxisPrice(v)) + "</b></span>");
       });
+      if (state.ind.ema) {
+        var ev = emaSeries(state.candles, 21)[idx];
+        parts.push('<span style="color:' + IND_COLORS.ema21 + '">● EMA21 <b>'
+          + (ev == null ? "—" : fmtAxisPrice(ev)) + "</b></span>");
+      }
+      if (state.ind.macd) {
+        var mv = macdSeries(state.candles).hist[idx];
+        parts.push('<span style="color:' + IND_COLORS.macd + '">● MACD <b>'
+          + (mv == null ? "—" : mv.toPrecision(3)) + "</b></span>");
+      }
+      if (state.ind.stoch) {
+        var sv = stochSeries(state.candles).k[idx];
+        parts.push('<span style="color:' + IND_COLORS.stochK + '">● STOCH <b>'
+          + (sv == null ? "—" : sv.toFixed(0)) + "</b></span>");
+      }
       if (state.ind.rsi) {
         var rv = rsiSeries(state.candles, 14)[idx];
         parts.push('<span style="color:' + IND_COLORS.rsi + '">● RSI <b>' +
@@ -680,6 +1021,7 @@
         state.cross = -1;
         chartMsg(state.candles.length ? "" : t("no_data"));
         renderStats(); renderPicker(); renderOrder(); draw();
+        loadAnalysis();
       })
       .catch(function () {
         state.chartLoading = false;
@@ -1263,6 +1605,184 @@
     if (tab === "memes") draw();
   }
 
+
+  /* ---------- analysis + signal builder ---------- */
+  var COND_TYPES = ["rsi_below", "rsi_above", "price_above_ema",
+    "price_below_ema", "ema_cross_up", "ema_cross_down",
+    "macd_cross_up", "macd_cross_down", "bb_lower_touch",
+    "bb_upper_touch", "bb_break_up", "bb_break_down",
+    "price_move_pct", "volume_spike"];
+  var PRESETS = ["rsi_oversold_buy", "rsi_overbought_sell",
+    "macd_cross_up", "ema_cross_up", "bb_lower_bounce",
+    "combo_bullish", "volume_spike"];
+  function loadAnalysis() {
+    var box = $("analysis-box"), badge = $("bias-badge");
+    if (!box || !state.mint) return;
+    api("/api/analysis?mint=" + encodeURIComponent(state.mint) +
+        "&tf=" + encodeURIComponent(state.tf) + "&lang=" + lang +
+        (state.chain ? "&chain=" + encodeURIComponent(state.chain) : ""))
+      .then(function (d) {
+        if (!d.ok) { box.textContent = d.text || t("no_data"); return; }
+        box.innerText = d.text;
+        if (badge && d.analysis) {
+          badge.textContent = t("bias_" + d.analysis.bias) + " "
+            + d.analysis.confidence + (lang === "fa" ? "٪" : "%");
+          badge.className = "bias-badge " + d.analysis.bias;
+          badge.style.display = "";
+        }
+        var card = $("analysis-card-link");
+        if (card && d.card_url) {
+          card.href = d.card_url;
+          card.textContent = t("analysis_card_btn");
+          card.style.display = "";
+        }
+      }).catch(function () {});
+  }
+  function condRowHtml(n) {
+    var opts = COND_TYPES.map(function (c) {
+      return '<option value="' + c + '">' + c.replace(/_/g, " ")
+        + "</option>";
+    }).join("");
+    return '<div class="sig-cond"><select id="sig-cond-' + n + '">' + opts
+      + '</select><input type="number" step="any" id="sig-val-' + n
+      + '" placeholder="' + t("cond_value") + '" dir="ltr"></div>';
+  }
+  function renderSignalBuilder() {
+    var box = $("signals-box");
+    if (!box) return;
+    setText("signals-title", t("signals_title"));
+    setText("signals-sub", t("signals_sub"));
+    var presetOpts = PRESETS.map(function (p) {
+      return '<option value="' + p + '">' + p.replace(/_/g, " ")
+        + "</option>";
+    }).join("");
+    box.innerHTML =
+      condRowHtml(0) + condRowHtml(1) + condRowHtml(2)
+      + '<div class="sig-cond"><select id="sig-logic">'
+      + '<option value="and">' + t("logic_and") + "</option>"
+      + '<option value="or">' + t("logic_or") + "</option></select>"
+      + '<select id="sig-action">'
+      + '<option value="alert">' + t("action_alert") + "</option>"
+      + '<option value="buy">' + t("action_buy") + "</option>"
+      + '<option value="sell">' + t("action_sell") + "</option></select>"
+      + '<input type="number" step="any" id="sig-usd" placeholder="'
+      + t("rule_amount") + '" dir="ltr"></div>'
+      + '<div class="sig-cond"><label>' + t("preset_lbl")
+      + '</label><select id="sig-preset">' + presetOpts + "</select></div>"
+      + '<div class="row" style="margin-top:10px">'
+      + '<button class="action" type="button" id="sig-create">'
+      + t("rule_create") + "</button>"
+      + '<button class="action" type="button" id="sig-backtest">'
+      + t("backtest_btn") + "</button></div>"
+      + '<div id="sig-rules" style="margin-top:12px"></div>'
+      + '<div id="sig-bt-result" class="sub" style="margin-top:10px;white-space:pre-line"></div>';
+    on("sig-create", "click", createRule);
+    on("sig-backtest", "click", runBacktest);
+    loadRules();
+  }
+  function collectConditions() {
+    var conds = [];
+    for (var n = 0; n < 3; n++) {
+      var sel = $("sig-cond-" + n), val = $("sig-val-" + n);
+      if (!sel) continue;
+      if (n > 0 && (!val || val.value === "")
+          && ["rsi_below", "rsi_above", "price_move_pct",
+              "volume_spike"].indexOf(sel.value) >= 0) continue;
+      var cond = { type: sel.value };
+      if (val && val.value !== "") cond.value = Number(val.value);
+      conds.push(cond);
+      if (n === 0 && conds.length && !$("sig-val-1").value
+          && ["ema_cross_up", "ema_cross_down", "macd_cross_up",
+              "macd_cross_down", "bb_lower_touch", "bb_upper_touch",
+              "bb_break_up", "bb_break_down"].indexOf(sel.value) >= 0) {
+        /* single no-value condition is fine; extra rows optional */
+      }
+    }
+    /* drop duplicate default rows beyond the first when untouched */
+    return conds.slice(0, 1).concat(conds.slice(1).filter(function (c, i) {
+      var v = $("sig-val-" + (i + 1));
+      return v && v.value !== "";
+    }));
+  }
+  function createRule() {
+    if (!initData) { toast(t("rules_auth"), true); return; }
+    var body = {
+      mint: state.mint,
+      symbol: state.meta ? state.meta.symbol : state.mint,
+      tf: state.tf, conditions: collectConditions(),
+      logic: $("sig-logic").value, action: $("sig-action").value,
+      usd: $("sig-usd").value ? Number($("sig-usd").value) : null
+    };
+    api("/api/signal-rules", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (d) {
+      if (d.ok) { toast(t("rule_created")); loadRules(); }
+      else toast(localizeError(d.error), true);
+    }).catch(function () { toast(t("err_generic"), true); });
+  }
+  function loadRules() {
+    var box = $("sig-rules");
+    if (!box) return;
+    if (!initData) { box.innerHTML = '<p class="sub">'
+      + t("rules_auth") + "</p>"; return; }
+    api("/api/signal-rules").then(function (d) {
+      if (!d.ok || !d.rules || !d.rules.length) {
+        box.innerHTML = '<p class="sub">' + t("rules_none") + "</p>";
+        return;
+      }
+      box.innerHTML = d.rules.map(function (r) {
+        var conds = (r.conditions || []).map(function (c) {
+          return c.type.replace(/_/g, " ")
+            + (c.value != null ? " " + c.value : "");
+        }).join(r.logic === "or" ? " / " : " + ");
+        return '<div class="tok-row"><span>'
+          + (r.enabled ? "🟢 " : "⚪ ") + esc(r.symbol) + " (" + esc(r.tf)
+          + ") — " + esc(conds) + " → " + esc(r.action)
+          + (r.usd ? " $" + r.usd : "") + '</span><span>'
+          + '<button type="button" data-rule-toggle="' + esc(r.id)
+          + '">⏯</button> <button type="button" data-rule-del="'
+          + esc(r.id) + '">' + t("delete_btn") + "</button></span></div>";
+      }).join("");
+      box.querySelectorAll("[data-rule-del]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          api("/api/signal-rules/delete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: b.getAttribute("data-rule-del") })
+          }).then(function () { loadRules(); });
+        });
+      });
+      box.querySelectorAll("[data-rule-toggle]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          api("/api/signal-rules/toggle", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              { id: b.getAttribute("data-rule-toggle") })
+          }).then(function () { loadRules(); });
+        });
+      });
+    }).catch(function () {});
+  }
+  function runBacktest() {
+    var out = $("sig-bt-result");
+    var body = { mint: state.mint, tf: state.tf, lang: lang,
+                 preset: $("sig-preset").value,
+                 chain: state.chain || undefined };
+    api("/api/backtest", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (d) {
+      if (!d.ok) { toast(localizeError(d.error), true); return; }
+      var eq = (d.result && d.result.equity) || [];
+      var spark = eq.map(function (v) {
+        return v >= 100 ? "▂" : "▁";
+      }).join("");
+      out.innerText = d.text + (spark ? "\n" + spark : "");
+    }).catch(function () { toast(t("err_generic"), true); });
+  }
+
   /* ---------- wiring ---------- */
   function on(id, ev, fn) { var e = $(id); if (e) e.addEventListener(ev, fn); }
   document.querySelectorAll(".lang-switch button").forEach(function (b) {
@@ -1352,6 +1872,7 @@
   /* ---------- init + auto-refresh ---------- */
   applyLabels();
   renderOrder();
+  renderSignalBuilder();
   var params = new URLSearchParams(window.location.search);
   var startMint = params.get("mint");
   var startSymbol = params.get("symbol");
