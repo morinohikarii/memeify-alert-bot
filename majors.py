@@ -10,6 +10,7 @@ engine, orders, journal and leaderboard work unchanged.
 
 import json
 import time
+import urllib.parse
 import urllib.request
 
 MAJORS = [
@@ -68,7 +69,7 @@ def _cached(key, ttl, fn):
 def fetch_tickers(fetch=None):
     """{symbol: {price, change24h_pct, volume_usd}} or {} on failure."""
     def _fetch():
-        syms = json.dumps([s + "USDT" for s in SYMBOLS])
+        syms = json.dumps([s + "USDT" for s in SYMBOLS], separators=(",", ":"))
         rows = (fetch or _get_json)(
             f"{BINANCE}/ticker/24hr?symbols={urllib.parse.quote(syms)}")
         out = {}
@@ -294,3 +295,22 @@ def summary_text(tickers, lang="fa"):
         lines.append(f"• ${sym} ${tick['price']:,.2f} "
                      f"({tick['change24h_pct']:+.2f}%)")
     return "\n".join(lines)
+
+
+TF_INTERVALS = {"1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h",
+                "4h": "4h", "1d": "1d"}
+
+
+def fetch_candles(symbol, tf="15m", limit=200, fetch=None):
+    """Binance klines -> [{t,o,h,l,c,v}] oldest first (panel format)."""
+    sym = (symbol or "").strip().upper()
+    if sym not in NAMES or tf not in TF_INTERVALS:
+        return None
+    def _fetch():
+        rows = (fetch or _get_json)(
+            f"{BINANCE}/klines?symbol={sym}USDT"
+            f"&interval={TF_INTERVALS[tf]}&limit={limit}")
+        return [{"t": int(r[0]) // 1000, "o": float(r[1]),
+                 "h": float(r[2]), "l": float(r[3]), "c": float(r[4]),
+                 "v": float(r[5])} for r in rows or []]
+    return _cached(f"candles:{sym}:{tf}", 30, _fetch)
