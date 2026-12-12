@@ -69,6 +69,7 @@ import pnl_card  # noqa: E402
 import ai_analysis  # noqa: E402
 import bot_features  # noqa: E402
 import bot_signals  # noqa: E402
+import analysis_card  # noqa: E402
 import indicators  # noqa: E402
 import bsc_scanner  # noqa: E402
 import copytrade  # noqa: E402
@@ -80,7 +81,7 @@ import signal_channel  # noqa: E402
 import whale_alerts  # noqa: E402
 import majors  # noqa: E402
 import report as reportmod  # noqa: E402
-from storage import (ADMIN_USER_ID, load_config, load_state,
+from storage import (MORI_USER_ID, load_config, load_state,
                      migrate_main_to_users, save_state)  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -435,7 +436,7 @@ def _peek_portfolio(state, user_id):
     """Existing portfolio dict or None — never creates one."""
     users = (state or {}).get("users") or {}
     pf = users.get(str(user_id))
-    if pf is None and str(user_id) == ADMIN_USER_ID and \
+    if pf is None and str(user_id) == MORI_USER_ID and \
             (state or {}).get("balance_usd") is not None:
         return state  # pre-migration: top level is Mori's portfolio
     return pf if isinstance(pf, dict) else None
@@ -887,7 +888,7 @@ def is_admin(cfg, user_id):
 
 
 def admin_id_of(cfg):
-    return str(cfg.get("admin_user_id") or ADMIN_USER_ID)
+    return str(cfg.get("admin_user_id") or MORI_USER_ID)
 
 
 def notify_admin(cfg):
@@ -1619,7 +1620,7 @@ def main():
     # Mori is an existing Persian-speaking user, not a first contact:
     # seed his preference once so Telegram language detection cannot
     # unexpectedly switch his bot UI. He can still change it any time.
-    state.setdefault("user_lang", {}).setdefault(ADMIN_USER_ID, "fa")
+    state.setdefault("user_lang", {}).setdefault(MORI_USER_ID, "fa")
     # One-time migration: the original global portfolio becomes Mori's
     # own user portfolio (users/<admin_id>). Idempotent; no-op after.
     if migrate_main_to_users(state):
@@ -2186,13 +2187,28 @@ def main():
                         cfg, state, cand,
                         bot_url=(f"https://t.me/{_bot_user}"
                                  if _bot_user else None),
-                        token_url=(f"{_panel_base}/token?mint="
-                                   f"{cand['mint']}&chain=solana"
-                                   if _panel_base else None))
+                        token_url=signal_channel.miniapp_deep_link(
+                            f"https://t.me/{_bot_user}"
+                            if _bot_user else None))
                     if post is None:
                         continue
-                    result = tg.send(post["channel_id"], post["text"],
-                                     post["reply_markup"])
+                    _png = None
+                    try:
+                        _png = analysis_card.render_analysis_card(
+                            {"symbol": cand.get("symbol"),
+                             "bias": "bullish", "confidence": int(
+                                 cand.get("radar_score")
+                                 or cand.get("score") or 0),
+                             "price": cand.get("price_usd"),
+                             "trend": "radar"}, [], "radar")
+                    except Exception:
+                        _png = None
+                    result = (tg.send_photo(post["channel_id"], _png,
+                                            post["text"][:1024],
+                                            post["reply_markup"])
+                              if _png else
+                              tg.send(post["channel_id"], post["text"],
+                                      post["reply_markup"]))
                     if result and result.get("ok"):
                         signal_channel.mark_posted(state, cand)
                         save_state(state)
@@ -2296,16 +2312,34 @@ def main():
                                 tg.send(chat_id, majors.signal_text(ev, _l)
                                         + "\n" + majors.mt(_l, "disclaimer"))
                         if chan.get("enabled") and chan.get("channel_id"):
-                            tg.send(chan["channel_id"],
+                            _sym = ev.get("symbol") or "BTC"
+                            _png = None
+                            try:
+                                _candles = majors.fetch_candles(
+                                    _sym, "1h", 120) or []
+                                _png = analysis_card.render_analysis_card(
+                                    indicators.analyze(_candles, _sym),
+                                    _candles, "1h")
+                            except Exception:
+                                _png = None
+                            (tg.send_photo if _png else tg.send)(
+                                chan["channel_id"],
+                                *([_png] if _png else []),
                                     majors.signal_text(ev, "fa") + "\n"
                                     + majors.signal_text(ev, "en") + "\n"
                                     + majors.mt("fa", "disclaimer"),
-                                    {"inline_keyboard": [[{
-                                        "text": "🤖 Memeify Trade",
-                                        "url": "https://t.me/"
-                                        + (me.get("result") or {}).get(
-                                            "username", ""),
-                                        "style": "primary"}]]})
+                                    {"inline_keyboard": [
+                                        [{"text": "🤖 Coinify Bot",
+                                          "url": "https://t.me/"
+                                          + (me.get("result") or {}).get(
+                                              "username", ""),
+                                          "style": "primary"}],
+                                        [{"text": "📊 پنل / Panel",
+                                          "url": signal_channel.miniapp_deep_link(
+                                              "https://t.me/"
+                                              + (me.get("result") or {}).get(
+                                                  "username", "")),
+                                          "style": "primary"}]]})
                     if events:
                         save_state(state)
                 except Exception as exc:
