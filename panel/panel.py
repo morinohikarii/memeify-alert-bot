@@ -69,6 +69,15 @@ Auth: POST /api/watchlist and the manual-trade endpoints (/api/buy,
 WebApp initData (X-Telegram-Init-Data header), validated against the
 bot token in ../token.txt (HMAC_SHA256, Telegram's documented scheme).
 Other GETs stay public — they expose read-only paper data, no secrets.
+
+Dual instance: config "extra_instances": [{"name": ..., "dir": ...}]
+lists sibling bot deployments (same code, own token.txt/config.json/
+data/state.json). initData is validated against EVERY instance token;
+authenticated endpoints then read/write THAT instance's state, so a
+mini-app opened from the second bot trades on the second bot's
+portfolios — never silently on the primary's. Public GETs always
+show the primary instance. Tokens are read from each instance's
+token.txt at request time, never hardcoded.
 """
 
 import argparse
@@ -129,21 +138,76 @@ def _fmt_price(p):
     return f"${p:.8f}" if p < 0.01 else f"${p:,.4f}"
 
 
-def load_token():
+def load_token(path=TOKEN_PATH):
     try:
-        with open(TOKEN_PATH, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8") as f:
             token = f.read().strip()
     except (FileNotFoundError, OSError):
         return None
     return token or None
 
 
-def save_config_atomic(cfg):
+def save_config_atomic(cfg, path=CONFIG_PATH):
     """Save config.json atomically (same pattern as storage.save_state)."""
-    tmp = CONFIG_PATH + ".tmp"
+    tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, CONFIG_PATH)
+    os.replace(tmp, path)
+
+
+# ------------------------------------------------------- instances ----
+# One panel serves every bot instance. The primary instance is this
+# panel's own bot dir; "extra_instances" in its config.json adds
+# siblings: [{"name": "secondary", "dir": "../meme-alert-bot-2"}]
+# (dir absolute or relative to the primary bot dir). Each instance
+# has its own token.txt, config.json and data/state.json.
+
+def _instance(name, directory):
+    directory = os.path.normpath(directory)
+    return {
+        "name": name,
+        "dir": directory,
+        "token_path": os.path.join(directory, "token.txt"),
+        "config_path": os.path.join(directory, "config.json"),
+        "state_path": os.path.join(directory, "data", "state.json"),
+    }
+
+
+def instances(cfg=None):
+    """[primary, *extras] instance dicts (see _instance)."""
+    result = [_instance("primary", BOT_DIR)]
+    if cfg is None:
+        try:
+            cfg = load_config(CONFIG_PATH)
+        except Exception:
+            cfg = {}
+    for extra in cfg.get("extra_instances") or []:
+        if not isinstance(extra, dict) or not extra.get("dir"):
+            continue
+        directory = str(extra["dir"])
+        if not os.path.isabs(directory):
+            directory = os.path.join(BOT_DIR, directory)
+        result.append(_instance(str(extra.get("name") or "extra"),
+                                directory))
+    return result
+
+
+def fresh_for(instance):
+    """Fresh (config, state) for one instance."""
+    return (load_config(instance["config_path"]),
+            load_state(instance["state_path"]))
+
+
+def auth_instance(init_data, cfg=None):
+    """(user_id, instance) for initData valid under ANY instance
+    token, else (None, None). The matched instance decides whose
+    state authenticated endpoints read/write."""
+    for instance in instances(cfg):
+        uid = init_data_user_id(init_data,
+                                load_token(instance["token_path"]))
+        if uid is not None:
+            return uid, instance
+    return None, None
 
 
 def live_prices(cfg, mints):
@@ -962,7 +1026,7 @@ def token_orders(mint, fetch_json=None, now=None):
 
 # ------------------------------------------------------- chart (OHLCV) ----
 # Candles come from GeckoTerminal's free public API (no key; verified
-# verified 2026-12-11 for minute/hour/day aggregates on both liquid and
+# from SG 2026-12-11 for minute/hour/day aggregates on both liquid and
 # pump.fun pools). The pool address is resolved per mint through
 # DexScreener (best_solana_pair). GeckoTerminal rate-limits hard
 # (HTTP 429 after a handful of rapid calls), so upstream responses are
@@ -1154,9 +1218,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _fresh(self):
-        """Fresh config + state on every request (bot rewrites state)."""
-        return load_config(), load_state()
+    def _fresh(self, instance=None):
+        """Fresh config + state on every request (bot rewrites state).
+
+        instance=None -> primary (public GETs). Authenticated
+        endpoints pass the instance their initData validated against.
+        """
+        if instance is None:
+            return load_config(), load_state()
+        return fresh_for(instance)
+
+    def _save(self, state, instance=None):
+        if instance is None:
+            save_state(state)
+        else:
+            save_state(state, instance["state_path"])
 
     # -- GET -----------------------------------------------------------
     def do_GET(self):
@@ -1227,14 +1303,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception as exc:  # never leak a stack trace to the client
             self._send_json(500, {"ok": False, "error": str(exc)})
 
-    def _admin_pf(self, state, cfg):
-        """the admin's own portfolio (the public dashboard's portfolio)."""
+    def _mori_pf(self, state, cfg):
+        """Mori's own portfolio (the public dashboard's portfolio)."""
         return get_user_portfolio(state, ADMIN_USER_ID, cfg)
 
     def _api_status(self):
-        # Public dashboard: the admin's main portfolio, exactly as before.
+        # Public dashboard: Mori's main portfolio, exactly as before.
         cfg, state = self._fresh()
-        pf = self._admin_pf(state, cfg)
+        pf = self._mori_pf(state, cfg)
         mints = [p["mint"] for p in pf.get("positions", [])]
         prices = live_prices(cfg, mints)
         view = portfolio_view(cfg, pf, prices, enrichment_by_mint(state))
@@ -1255,7 +1331,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _api_league(self):
         cfg, state = self._fresh()
-        pf = self._admin_pf(state, cfg)
+        pf = self._mori_pf(state, cfg)
         mints = [p["mint"] for p in pf.get("positions", [])]
         for sub in (state.get("league", {}).get("portfolios") or {}).values():
             for p in sub.get("positions", []):
@@ -1289,7 +1365,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _api_movers(self):
         cfg, state = self._fresh()
-        pf = self._admin_pf(state, cfg)
+        pf = self._mori_pf(state, cfg)
         mints = list(state.get("mint_watchlist") or [])
         for p in pf.get("positions", []):
             if p["mint"] not in mints:
@@ -1342,7 +1418,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _api_summary(self):
         cfg, state = self._fresh()
-        pf = self._admin_pf(state, cfg)
+        pf = self._mori_pf(state, cfg)
         trades = pf.get("trades", [])
         wins = len([t for t in trades if t.get("pnl_usd", 0) > 0])
         daily = state.get("daily") or {}
@@ -1360,7 +1436,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _api_equity(self):
         cfg, state = self._fresh()
-        pf = self._admin_pf(state, cfg)
+        pf = self._mori_pf(state, cfg)
         mints = [p["mint"] for p in pf.get("positions", [])]
         prices = live_prices(cfg, mints)
         points = equity_points(cfg, pf, prices)
@@ -1383,8 +1459,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _api_activity(self):
         cfg, state = self._fresh()
         # activity_events reads state["trades"] for the sell lines — hand
-        # it the admin's trades (the public activity feed is his portfolio).
-        pf = self._admin_pf(state, cfg)
+        # it Mori's trades (the public activity feed is his portfolio).
+        pf = self._mori_pf(state, cfg)
         merged = dict(state)
         merged["trades"] = pf.get("trades", [])
         events = activity_events(merged, read_bot_log_tail())
@@ -1397,12 +1473,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     # -- manual trading (initData auth, per-user) ----------------------
     def _auth_user(self):
-        """Telegram user id from a valid initData header, else 401 + None."""
+        """Telegram user id from a valid initData header, else 401 + None.
+
+        Accepts initData signed by ANY configured instance token and
+        remembers the matched instance on self._inst — authenticated
+        endpoints must read/write that instance's state.
+        """
         init_data = self.headers.get("X-Telegram-Init-Data", "")
-        uid = init_data_user_id(init_data, load_token())
+        uid, instance = auth_instance(init_data)
         if uid is None:
             self._send_json(401, {"ok": False, "error": "unauthorized"})
             return None
+        self._inst = instance
         return uid
 
     def _read_json_body(self):
@@ -1436,7 +1518,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         uid = self._auth_user()
         if uid is None:
             return
-        cfg, state = self._fresh()
+        cfg, state = self._fresh(self._inst)
         pf = get_user_portfolio(state, uid, cfg)
         self._send_json(200, self._me_payload(cfg, pf, state))
 
@@ -1444,7 +1526,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         uid = self._auth_user()
         if uid is None:
             return
-        if not TRADE_LIMITER.allow(f"buy:{uid}"):
+        if not TRADE_LIMITER.allow(f"buy:{self._inst['name']}:{uid}"):
             self._send_json(429, {"ok": False,
                                   "error": "خیلی سریع ترید می‌کنی — یه دقیقه صبر کن"})
             return
@@ -1461,7 +1543,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if err:
             self._send_json(400, {"ok": False, "error": err})
             return
-        cfg, state = self._fresh()
+        cfg, state = self._fresh(self._inst)
         quote, err = fetch_live_quote(cfg, mint)
         if err:
             self._send_json(502, {"ok": False, "error": err})
@@ -1476,7 +1558,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if err:
             self._send_json(400, {"ok": False, "error": err})
             return
-        save_state(state)
+        self._save(state, self._inst)
         payload = self._me_payload(cfg, pf, state)
         payload["position"] = pos
         self._send_json(200, payload)
@@ -1485,7 +1567,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         uid = self._auth_user()
         if uid is None:
             return
-        if not TRADE_LIMITER.allow(f"sell:{uid}"):
+        if not TRADE_LIMITER.allow(f"sell:{self._inst['name']}:{uid}"):
             self._send_json(429, {"ok": False,
                                   "error": "خیلی سریع ترید می‌کنی — یه دقیقه صبر کن"})
             return
@@ -1497,7 +1579,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not key:
             self._send_json(400, {"ok": False, "error": "mint یا نماد کوین را بده"})
             return
-        cfg, state = self._fresh()
+        cfg, state = self._fresh(self._inst)
         pf = get_user_portfolio(state, uid, cfg)
         pos = None
         for p in pf.get("positions", []):
@@ -1516,20 +1598,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if err:
             self._send_json(400, {"ok": False, "error": err})
             return
-        save_state(state)
+        self._save(state, self._inst)
         payload = self._me_payload(cfg, pf, state)
         payload["trade"] = trade
         self._send_json(200, payload)
 
     # -- token page + orders/alerts/rules (initData auth) ---------------
     def _optional_uid(self):
-        """Uid when initData is valid, else None (no 401 — public data)."""
+        """(uid, instance) when initData is valid, else (None, None)."""
         init_data = self.headers.get("X-Telegram-Init-Data", "")
-        return init_data_user_id(init_data, load_token())
+        return auth_instance(init_data)
 
     def _api_token(self, mint):
-        cfg, state = self._fresh()
-        uid = self._optional_uid()
+        uid, instance = self._optional_uid()
+        cfg, state = self._fresh(instance)
         radar = None
         mint_clean = (mint or "").strip()
         if BASE58_RE.match(mint_clean):
@@ -1548,17 +1630,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         uid = self._auth_user()
         if uid is None:
             return
-        if not TRADE_LIMITER.allow(f"trade:{uid}"):
+        if not TRADE_LIMITER.allow(f"trade:{self._inst['name']}:{uid}"):
             self._send_json(429, {"ok": False,
                                   "error": "خیلی سریع ترید می‌کنی — یه دقیقه صبر کن"})
             return
         body = self._read_json_body()
         if body is None:
             return
-        cfg, state = self._fresh()
+        cfg, state = self._fresh(self._inst)
         code, payload = payload_fn(cfg, state, uid, body)
         if code == 200:
-            save_state(state)
+            self._save(state, self._inst)
         self._send_json(code, payload)
 
     def _api_position_rules(self):
@@ -1568,7 +1650,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         uid = self._auth_user()
         if uid is None:
             return
-        cfg, state = self._fresh()
+        cfg, state = self._fresh(self._inst)
         pf = get_user_portfolio(state, uid, cfg)
         self._send_json(200, {"ok": True, "orders": list_limit_orders(pf)})
 
@@ -1582,7 +1664,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         uid = self._auth_user()
         if uid is None:
             return
-        cfg, state = self._fresh()
+        cfg, state = self._fresh(self._inst)
         pf = get_user_portfolio(state, uid, cfg)
         self._send_json(200, {"ok": True, "alerts": list_price_alerts(pf)})
 
@@ -1599,13 +1681,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = self._read_json_body()
         if body is None:
             return
-        cfg, state = self._fresh()
+        cfg, state = self._fresh(self._inst)
         pf = get_user_portfolio(state, uid, cfg)
         credited, err, info = topup_portfolio(pf, body.get("usd", 100.0))
         if err:
             self._send_json(400, {"ok": False, "error": err, "topup": info})
             return
-        save_state(state)
+        self._save(state, self._inst)
         payload = self._me_payload(cfg, pf, state)
         payload["credited_usd"] = credited
         self._send_json(200, payload)
@@ -1638,11 +1720,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json(500, {"ok": False, "error": str(exc)})
 
     def _api_watchlist_post(self):
-        # Auth first: valid Telegram WebApp initData or 401.
+        # Auth first: valid Telegram WebApp initData (any instance).
         init_data = self.headers.get("X-Telegram-Init-Data", "")
-        if not validate_init_data(init_data, load_token()):
+        uid, instance = auth_instance(init_data)
+        if uid is None:
             self._send_json(401, {"ok": False, "error": "unauthorized"})
             return
+        self._inst = instance
         length = int(self.headers.get("Content-Length") or 0)
         try:
             body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
@@ -1665,7 +1749,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False,
                                   "error": "invalid address: must be base58, 32-44 chars"})
             return
-        cfg, state = self._fresh()
+        cfg, state = self._fresh(self._inst)
         if kind == "mint":
             lst = list(state.get("mint_watchlist") or [])
             if action == "add":
@@ -1682,7 +1766,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 lst = [m for m in lst if m != value]
             state["mint_watchlist"] = lst
-            save_state(state)  # atomic replace; bot re-reads fresh each cycle
+            # atomic replace; that instance's bot re-reads each cycle
+            self._save(state, self._inst)
             self._send_json(200, {"ok": True, "mints": lst,
                                   "wallets": list(cfg.get("smart_money_watchlist") or [])})
         else:  # wallet -> config smart_money_watchlist (bot reads it each cycle)
@@ -1697,7 +1782,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 lst = [w for w in lst if w != value]
             cfg["smart_money_watchlist"] = lst
-            save_config_atomic(cfg)
+            save_config_atomic(cfg, self._inst["config_path"])
             self._send_json(200, {"ok": True,
                                   "mints": list(state.get("mint_watchlist") or []),
                                   "wallets": lst})
@@ -1710,13 +1795,13 @@ def main(argv=None):
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8098)
     args = ap.parse_args(argv)
-    # One-time migration: the original global portfolio becomes the admin's
+    # One-time migration: the original global portfolio becomes Mori's
     # own user portfolio (users/<admin_id>). Idempotent; no-op after.
     try:
         _state = load_state()
         if migrate_main_to_users(_state):
             save_state(_state)
-            print("ℹ️ migrated global portfolio -> the admin's user portfolio")
+            print("ℹ️ migrated global portfolio -> Mori's user portfolio")
     except Exception as exc:
         print(f"migration skipped: {exc}")
     socketserver.ThreadingTCPServer.allow_reuse_address = True
