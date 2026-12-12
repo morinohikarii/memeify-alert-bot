@@ -1375,6 +1375,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif path == "/static/chart.js":
                 self._send_file(os.path.join(STATIC_DIR, "chart.js"),
                                 "text/javascript; charset=utf-8")
+            elif path.startswith("/static/coins/") \
+                    and path.endswith(".png") \
+                    and "/" not in path[len("/static/coins/"):-4] \
+                    and all(c.islower() or c.isdigit()
+                            for c in path[len("/static/coins/"):-4]):
+                self._send_file(
+                    os.path.join(STATIC_DIR, "coins",
+                                 path[len("/static/coins/"):]),
+                    "image/png")
             elif path == "/logo.webp":
                 self._send_file(os.path.join(STATIC_DIR, "logo.webp"),
                                 "image/webp")
