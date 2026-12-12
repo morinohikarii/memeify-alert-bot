@@ -66,6 +66,7 @@ try:  # per-position rules in paper.py (newer engine)
 except Exception:  # pragma: no cover
     set_position_rules = None
 import pnl_card  # noqa: E402
+import ai_analysis  # noqa: E402
 import bot_features  # noqa: E402
 import bot_signals  # noqa: E402
 import indicators  # noqa: E402
@@ -381,6 +382,8 @@ def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False,
               "callback_data": "analysis", "style": "primary"},
              {"text": indicators.it(lang, "btn_signals"),
               "callback_data": "signals"}],
+            [{"text": ai_analysis.at(lang, "btn_ai"),
+              "callback_data": "aianalysis", "style": "primary"}],
             [{"text": t(lang, "btn_report"), "callback_data": "report"},
              {"text": t(lang, "btn_pnlcard"),
               "callback_data": "pnlcard"}],
@@ -412,6 +415,8 @@ def main_keyboard(alerts_on, lang="fa", rug_on=False, daily_on=False,
           "callback_data": "analysis", "style": "primary"},
          {"text": indicators.it(lang, "btn_signals"),
           "callback_data": "signals"}],
+        [{"text": ai_analysis.at(lang, "btn_ai"),
+          "callback_data": "aianalysis", "style": "primary"}],
         [{"text": t(lang, "btn_report"), "callback_data": "report"},
          {"text": t(lang, "btn_pnlcard"), "callback_data": "pnlcard"}],
         [{"text": t(lang, "btn_limits"), "callback_data": "limits"},
@@ -1779,8 +1784,8 @@ def main():
                         show(text + "\n\n" + rest,
                                 smartcandidates_keyboard(pending, lang)
                                 if pending else kb)
-                elif data in ("analysis", "signals") or data.startswith(
-                        ("ana:", "sig:")):
+                elif data in ("analysis", "signals", "aianalysis") \
+                        or data.startswith(("ana:", "sig:", "aiana:")):
                     _res = bot_signals.handle_callback(
                         cfg, state, chat_id, data, lang)
                     save_state(state)
@@ -2059,6 +2064,17 @@ def main():
                         tg.send_photo(chat_id, _png, _txt, kb)
                     else:
                         tg.send(chat_id, _txt, kb)
+            elif cmd == "/aianalysis":
+                _mint = parts[1] if len(parts) > 1 else ""
+                if not _mint:
+                    _txt, _markup = bot_signals.ai_picker(
+                        cfg, state, chat_id, lang)
+                    tg.send(chat_id, _txt, _markup)
+                else:
+                    _txt = bot_signals.ai_payload(
+                        cfg, state, chat_id, _mint, lang)
+                    save_state(state)  # persist daily AI usage counter
+                    tg.send(chat_id, _txt, kb)
             elif cmd == "/signals":
                 _txt, _markup = bot_signals.signals_screen(
                     cfg, state, chat_id, lang)
