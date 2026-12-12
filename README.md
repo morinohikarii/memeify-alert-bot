@@ -95,7 +95,7 @@ python3 paper.py --reset       # پاک‌کردن وضعیت تمرینی
 ## ترید دستی و شارژ مجازی (۱۱ دسامبر ۲۰۲۶)
 
 هر کاربر تلگرام سبد مجازی **جدا**ی خودش را دارد (شروع ۱۱۰ دلار).
-سبد قبلیِ سراسری به موری منتقل شد (`users/<admin_user_id>`) و تاریخچه‌اش
+سبد قبلیِ سراسری به موری منتقل شد (`users/0`) و تاریخچه‌اش
 (موجودی، تریدها) حفظ شده؛ لیگ استراتژی‌ها دست نخورده و ترید دستی
 روی آن‌ها اثری ندارد. خرید دستی با قیمت زنده‌ی DexScreener انجام
 می‌شود و پوزیشن‌های دستی دقیقاً با همان قوانین خودکار بسته می‌شوند
@@ -559,3 +559,17 @@ All virtual money; none of this is real trading:
 ## Two markets, one codebase
 
 Config `"mode": "meme"` (default) = memecoins/shitcoins (pump.fun + BSC, rug radar, whale/graduation, smart money). `"mode": "majors"` = top-20 real coins (BTC/ETH/SOL/…) via Binance public API: live market screen, big-move/RSI/MA-cross paper signals, paper buy/sell by symbol (`/buy BTC 50`), wider SL/TP defaults. Each instance has its own config, state and signal channel.
+
+## پک اندیکاتور، تحلیل و سیگنال‌ساز
+
+- **اندیکاتورهای چارت**: MA7/25، EMA9/21، RSI، MACD، بولینگر، استوکاستیک، VWAP، حمایت/مقاومت خودکار، الگوهای کندلی و واگرایی RSI — روی جدول چارت با دکمه‌ی روشن/خاموش.
+- **🔍 تحلیل**: جمع‌بندی تکنیکال قانون‌محور (روند، RSI، MACD، بولینگر، حجم، حمایت/مقاومت، سوگیری صعودی/نزولی/خنثی با اطمینان) + کارت تصویری تحلیل؛ در بات، صفحه‌ی چارت/توکن و مینی‌اپ. پیش‌بینی یا توصیه‌ی مالی نیست.
+- **🧠 سیگنال‌ساز**: قانون دلخواه تا ۳ شرط (RSI، کراس EMA/MACD، بولینگر، حرکت قیمت، جهش حجم) با AND/OR و اکشن هشدار یا خرید/فروش مجازی؛ قالب آماده در بات، ساخت کامل در پنل. حداکثر ۱۰ قانون.
+- **🧪 بک‌تست**: اجرای قانون/قالب روی کندل‌های گذشته با تعداد ترید، نرخ برد، سود/ضرر و بیشترین افت. گذشته آینده را تضمین نمی‌کند.
+
+## Indicator pack, analysis & signal builder
+
+- **Chart indicators**: MA7/25, EMA9/21, RSI, MACD, Bollinger Bands, Stochastic, VWAP, auto support/resistance, candlestick patterns and RSI divergence — toggleable overlays/sub-panels on the chart itself.
+- **🔍 Analysis**: rule-based technical summary (trend, RSI, MACD, Bollinger, volume, support/resistance, bullish/bearish/neutral bias with confidence) plus an analysis image card; in the bot, chart/token page and mini-app. Not a prediction or financial advice.
+- **🧠 Signal builder**: custom rules up to 3 conditions (RSI, EMA/MACD cross, Bollinger, price move, volume spike) with AND/OR and alert or paper buy/sell actions; presets in the bot, full builder in the panel. Max 10 rules.
+- **🧪 Backtest**: run a rule/preset over historical candles — trades, win rate, PnL, max drawdown. Past results do not guarantee the future.
