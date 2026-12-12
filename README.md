@@ -596,7 +596,7 @@ Config `"mode": "meme"` (default) = memecoins/shitcoins (pump.fun + BSC, rug rad
    می‌دهد و هیچ‌چیز خراب نمی‌شود.
 
 تنظیمات `config.json → ai`: `provider` (`gemini` پیش‌فرض با مدل رایگان
-`gemini-2.0-flash`، یا `openai` برای هر اندپوینت سازگار با OpenAI)، `model`،
+`gemini-3.5-flash-lite`، یا `openai` برای هر اندپوینت سازگار با OpenAI)، `model`،
 `base_url`، `key_file`، `daily_limit`، `cache_minutes`، `timeout_seconds` و
 `fallback` اختیاری (`{provider, base_url, model, key_file}`) که اگر ارائه‌دهنده‌ی
 اصلی کلید نداشت یا خطا داد امتحان می‌شود.
@@ -622,8 +622,30 @@ the practice/virtual-money, not-financial-advice disclaimer.
    Until the file exists the button replies "coming soon" and nothing breaks.
 
 Config `config.json → ai`: `provider` (`gemini` default with the free
-`gemini-2.0-flash` model, or `openai` for any OpenAI-compatible endpoint),
+`gemini-3.5-flash-lite` model, or `openai` for any OpenAI-compatible endpoint),
 `model`, `base_url`, `key_file`, `daily_limit`, `cache_minutes`,
 `timeout_seconds`, and an optional `fallback`
 (`{provider, base_url, model, key_file}`) tried when the primary has no key
 or its call fails.
+
+## 📣 پست خودکار AI در کانال (هر ~۳ ساعت)
+
+`ai_autopost.py` برای هر نمونه جدا اجرا می‌شود (مثلاً با کرون هر ۳ ساعت):
+داده‌ی زنده را می‌گیرد (کوین‌های اصلی: تیکر بایننس BTC/ETH/SOL + بزرگ‌ترین
+حرکت ۲۴ساعته + RSI؛ میم‌کوین: آخرین امتیازهای رادار/هشدارهای پنل)، با همان
+کلید `ai_key.txt` از مدل زبانی یک آپدیت کوتاه فارسی+انگلیسی می‌گیرد و با
+دکمه‌ی شیشه‌ای در کانال سیگنال همان نمونه پست می‌کند. اگر بازار از پست قبلی
+تقریباً تکان نخورده باشد پست رد می‌شود (ضد اسپم) و اسلات نزدیک تحلیل روزانه‌ی
+ساعت ۹ صبح تهران هم رد می‌شود. کانال و لینک بات از آرگومان خط فرمان می‌آیند،
+نه از کد؛ توکن و کلید فقط از فایل روی سرور خوانده می‌شوند.
+
+## 📣 AI channel auto-posts (every ~3 hours)
+
+`ai_autopost.py` runs per instance (e.g. from a 3-hourly cron): it fetches
+live data (majors: Binance BTC/ETH/SOL tickers + biggest 24h mover + RSI;
+memecoins: latest panel radar scores/alerts), asks the configured LLM
+(same `ai_key.txt`) for a short fa+en update, and posts it to that
+instance's signal channel with glass buttons. If the market barely moved
+since the last post the run is skipped (anti-spam), as is the slot near
+the 09:00 Tehran daily analysis. Channel and bot URL come from CLI
+arguments, never from code; token and key are read only from server files.
