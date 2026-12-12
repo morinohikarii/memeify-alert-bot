@@ -1205,6 +1205,47 @@ def pnlcard_payload(cfg, state, user_id, lang="fa"):
     return None, t(lang, "pnlcard_none")
 
 
+def is_full_close(pf, trade):
+    """True when `trade` closed the whole position (not a partial).
+
+    Partial manual sells carry reason "manual_partial" and leave the
+    position open; everything else (TP/SL/trailing/max-hold/manual
+    full/rug-guard/limit-sell fill) removes it. The position check
+    guards the limit-sell-partial case (reason "manual" but the
+    position shrank instead of closing)."""
+    if not trade or trade.get("reason") == "manual_partial":
+        return False
+    mint = trade.get("mint")
+    return not any(p.get("mint") == mint
+                   for p in (pf or {}).get("positions", []) or [])
+
+
+def send_pnl_card(tg, cfg, state, user_id, trade, lang=None):
+    """Auto-send the PnL card for one closed trade. Best-effort.
+
+    Called whenever a position fully closes (auto TP/SL/trailing,
+    manual full sell, rug-guard exit, limit-sell fill). Partial
+    sells get no card. On a notify_admin=false instance the admin
+    gets no card either (his cards come from the primary bot).
+    Any failure is swallowed — closing must never break on a card.
+    Returns True when a card was sent."""
+    try:
+        if not trade:
+            return False
+        if is_admin(cfg, user_id) and not notify_admin(cfg):
+            return False
+        lang = lang or push_lang(cfg, state, user_id)
+        caption = t(lang, "pnlcard_caption", symbol=trade.get("symbol"),
+                    pnl=float(trade.get("pnl_usd") or 0),
+                    pct=float(trade.get("pnl_pct") or 0))
+        tg.send_photo(int(user_id), pnl_card.render_pnl_card(trade),
+                      caption)
+        return True
+    except Exception as exc:
+        print(f"pnl card send error: {exc}")
+        return False
+
+
 def maybe_send_scheduled(cfg, state, tg, now=None):
     """Daily (~21:00 Tehran) + Friday weekly (~20:00) sends.
 
@@ -1735,8 +1776,18 @@ def main():
                 tg.send(chat_id, cmd_buy(cfg, state, chat_id, parts,
                                          limiter=trade_limiter, lang=lang), kb)
             elif cmd == "/sell":
+                _pf_before = get_user_portfolio(state, chat_id, cfg)
+                _trades_before = len(_pf_before.get("trades") or [])
                 tg.send(chat_id, cmd_sell(cfg, state, chat_id, parts,
                                           limiter=trade_limiter, lang=lang), kb)
+                _pf_after = get_user_portfolio(state, chat_id, cfg)
+                _trades_after = _pf_after.get("trades") or []
+                if len(_trades_after) > _trades_before:
+                    _trade = _trades_after[-1]
+                    if is_full_close(_pf_after, _trade):
+                        send_pnl_card(tg, cfg, state, chat_id, _trade,
+                                      lang=lang)
+                save_state(state)
             elif cmd == "/topup":
                 tg.send(chat_id, cmd_topup(cfg, state, chat_id, parts,
                                            lang=lang), kb)
@@ -1808,6 +1859,8 @@ def main():
                 for chat_id in broadcast_chats(cfg, state):
                     tg.send(chat_id, closed_text(
                         trade, push_lang(cfg, state, chat_id)))
+                # PnL card auto-send to the position owner (admin)
+                send_pnl_card(tg, cfg, state, admin_id_of(cfg), trade)
             # manual positions of OTHER users: same SL/TP/max-hold rules,
             # closed here (Mori's own are handled by run_cycle above).
             try:
@@ -1819,6 +1872,7 @@ def main():
                                 trade, push_lang(cfg, state, uid)))
                         except Exception:
                             pass
+                        send_pnl_card(tg, cfg, state, uid, trade)
                 if closed_by_user:
                     save_state(state)
             except Exception as exc:
@@ -1835,6 +1889,14 @@ def main():
                                              event["user_id"])))
                     except Exception:
                         pass
+                    trade = event.get("trade")
+                    if trade and event.get("kind") in (
+                            "limit_filled", "rug_exit"):
+                        pf = get_user_portfolio(
+                            state, event["user_id"], cfg)
+                        if is_full_close(pf, trade):
+                            send_pnl_card(tg, cfg, state,
+                                          event["user_id"], trade)
                 if events:
                     save_state(state)
             except Exception as exc:
