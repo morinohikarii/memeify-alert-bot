@@ -554,3 +554,8 @@ All virtual money; none of this is real trading:
 7. **Auto risk management** (`risk.py`) — radar-score position sizing (90+ 1.5x, 80-89 1x, 70-79 0.5x) with equity caps. Off by default.
 8. **BSC memecoins** (`bsc_scanner.py`) — BSC discovery/alerts with chain label; manual paper buys via `/buy 0x…`, BSC charts in panel. ⚠️ No BSC honeypot/LP-lock checks (unknown, not safe), so there is no BSC auto-buy and BSC radar scores cap low.
 
+
+
+## Two markets, one codebase
+
+Config `"mode": "meme"` (default) = memecoins/shitcoins (pump.fun + BSC, rug radar, whale/graduation, smart money). `"mode": "majors"` = top-20 real coins (BTC/ETH/SOL/…) via Binance public API: live market screen, big-move/RSI/MA-cross paper signals, paper buy/sell by symbol (`/buy BTC 50`), wider SL/TP defaults. Each instance has its own config, state and signal channel.
