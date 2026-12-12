@@ -316,24 +316,20 @@ def language_keyboard():
 
 
 # Persistent bottom-of-screen reply keyboard: ONE big full-width
-# button opening the panel mini-app (12 Dec 2026 —
-# alert messages bury the inline menu, and an 8-button grid was
-# not what he wanted).
-REPLY_ACTIONS = ("panel",)
+# plain-text «🚩 منوی اصلی» button (12 Dec 2026 — alert messages
+# bury the inline menu, and an 8-button grid was not wanted).
+# It must NOT open the mini-app: pressing it sends the label as a
+# message and runs exactly the /start handler, bringing the inline
+# glass menu back up. The mini-app stays on the inline
+# «📱 پنل و مینی‌اپ» button in main_keyboard().
+REPLY_ACTIONS = ("menu",)
 
 
-def reply_keyboard(lang="fa", panel_url=None):
-    """ReplyKeyboardMarkup with a single «🚩 برو به پنل» button.
-
-    A web_app button when panel_url is configured (…/app);
-    otherwise a plain text button whose press is handled gracefully.
-    """
-    url = PANEL_URL if panel_url is None else (panel_url or "")
-    btn = {"text": t(lang, "rk_panel")}
-    if url:
-        btn["web_app"] = {"url": url}
-    return {"keyboard": [[btn]], "resize_keyboard": True,
-            "is_persistent": True}
+def reply_keyboard(lang="fa"):
+    """ReplyKeyboardMarkup with a single plain-text «🚩 منوی اصلی»
+    button. Never a web_app button — its press is handled as /start."""
+    return {"keyboard": [[{"text": t(lang, "rk_menu")}]],
+            "resize_keyboard": True, "is_persistent": True}
 
 
 def reply_action(text):
@@ -1445,11 +1441,8 @@ def main():
             arg = parts[1].lower() if len(parts) > 1 else ""
             kb = kb_for(cfg, state, chat_id, lang)
             rk = reply_keyboard(lang)
-            if action == "panel":
-                # Only reached when panel_url is unset (plain button);
-                # with web_app set Telegram opens the app directly.
-                tg.send(chat_id, t(lang, "rk_unavailable"), rk)
-            elif cmd in ("/start", "/help"):
+            if action == "menu" or cmd in ("/start", "/help"):
+                # Bottom «🚩 منوی اصلی» button == /start, exactly.
                 tg.send(chat_id, start_text(lang), kb)
                 tg.send(chat_id, t(lang, "rk_hint"), rk)
             elif cmd == "/language":
