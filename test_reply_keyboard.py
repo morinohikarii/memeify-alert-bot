@@ -1,6 +1,6 @@
 """Single-button reply keyboard + clickable trade cards (12 Dec 2026).
 
-One big «🚩 منوی اصلی» plain-text button, not an
+Mori correction: one big «🚩 منوی اصلی» plain-text button, not an
 8-button grid and NOT a web_app button — pressing it must run the
 /start handler (inline glass menu), not open the mini-app. The
 mini-app stays on the inline «📱 پنل و مینی‌اپ» glass button.
