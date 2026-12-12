@@ -257,6 +257,19 @@ def build_snapshot(symbol, mint, mode, analysis, candles=None,
         "rule_based_bias": a.get("bias"),
         "rule_based_confidence_pct": a.get("confidence"),
     }
+    if a.get("limited"):
+        snap["candle_history"] = "limited - snapshot only, say so"
+        meta = a.get("meta") or {}
+        for src, dst in (("change_m5", "change_5m_pct"),
+                         ("change_h1", "change_1h_pct"),
+                         ("market_cap_usd", "market_cap_usd"),
+                         ("buys_h24", "buys_24h"),
+                         ("sells_h24", "sells_24h"),
+                         ("pair_age_hours", "pair_age_hours"),
+                         ("boosted", "paid_boost"),
+                         ("has_profile", "dex_profile")):
+            if meta.get(src) is not None:
+                snap[dst] = meta[src]
     if mode != "majors":
         snap["rug_radar_score_0_100"] = radar_score
         snap["liquidity_usd"] = _round(liquidity_usd, 0)
