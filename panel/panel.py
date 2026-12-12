@@ -125,7 +125,7 @@ except Exception:  # pragma: no cover
     _t = None
 from rug_radar import score_mint  # noqa: E402
 from scanner import LiveClient, best_solana_pair  # noqa: E402
-from storage import (ADMIN_USER_ID, load_config, load_state,
+from storage import (MORI_USER_ID, load_config, load_state,
                      migrate_main_to_users, save_state)  # noqa: E402
 
 VERSION = "1.0.0"
@@ -228,7 +228,7 @@ def send_pnl_card_photo(instance, cfg, state, uid, trade):
         if any(p.get("mint") == trade.get("mint")
                for p in pf.get("positions", []) or []):
             return False  # position still open -> partial
-        admin_id = str(cfg.get("admin_user_id") or ADMIN_USER_ID)
+        admin_id = str(cfg.get("admin_user_id") or MORI_USER_ID)
         if str(uid) == admin_id and not cfg.get("notify_admin", True):
             return False
         token = load_token(instance["token_path"])
@@ -1346,6 +1346,13 @@ def analysis_payload(cfg, state, mint, tf="15m", lang="fa", chain=None):
     candles = chart.get("candles") or []
     result = indicators.analyze(candles, meta.get("symbol") or "?")
     if not result.get("ok"):
+        snap_meta = dict(meta)
+        snap_meta["candles"] = len(candles)
+        if meta.get("radar_score") is not None:
+            snap_meta["radar_score"] = meta["radar_score"]
+        result = indicators.analyze_snapshot(
+            meta.get("symbol") or "?", snap_meta)
+    if not result.get("ok"):
         return 200, {"ok": False, "error": "not_enough_data",
                      "text": indicators.it(lang, "not_enough")}
     return 200, {"ok": True, "tf": tf, "meta": meta,
@@ -1567,7 +1574,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _mori_pf(self, state, cfg):
         """Mori's own portfolio (the public dashboard's portfolio)."""
-        return get_user_portfolio(state, ADMIN_USER_ID, cfg)
+        return get_user_portfolio(state, MORI_USER_ID, cfg)
 
     def _api_status(self):
         # Public dashboard: Mori's main portfolio, exactly as before.
@@ -2037,6 +2044,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         meta = chart.get("meta") or {}
         candles = chart.get("candles") or []
         result = indicators.analyze(candles, meta.get("symbol") or "?")
+        if not result.get("ok"):
+            snap_meta = dict(meta)
+            snap_meta["candles"] = len(candles)
+            result = indicators.analyze_snapshot(
+                meta.get("symbol") or "?", snap_meta)
         png = analysis_card.render_analysis_card(result, candles, tf)
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
