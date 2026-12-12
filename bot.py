@@ -484,11 +484,10 @@ def language_keyboard(lang="fa"):
 
 # Persistent bottom-of-screen reply keyboard: ONE big full-width
 # plain-text «🚩 منوی اصلی» button (12 Dec 2026 — alert messages
-# bury the inline menu, and an 8-button grid was not wanted).
-# It must NOT open the mini-app: pressing it sends the label as a
-# message and runs exactly the /start handler, bringing the inline
-# glass menu back up. The mini-app stays on the inline
-# «📱 پنل و مینی‌اپ» button in main_keyboard().
+# bury the inline menu, and an 8-button grid was not wanted). It must NOT open the mini-app: pressing it
+# sends the label as a message and runs exactly the /start handler,
+# bringing the inline glass menu back up. The mini-app stays on the
+# inline «📱 پنل و مینی‌اپ» button in main_keyboard().
 REPLY_ACTIONS = ("menu",)
 
 
@@ -797,6 +796,31 @@ BASE58_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 
 def is_admin(cfg, user_id):
     return reportmod.is_admin(cfg, user_id)
+
+
+def admin_id_of(cfg):
+    return str(cfg.get("admin_user_id") or ADMIN_USER_ID)
+
+
+def notify_admin(cfg):
+    """Config flag "notify_admin" (default True).
+
+    Dual-instance deployments run the same code under two bot handles
+    with fully separate state. The secondary instance sets
+    "notify_admin": false so the admin's broadcast alerts, daily
+    report and weekly league card come only from the primary bot,
+    while the secondary's own users still get their alerts (and the
+    admin still gets events for his own secondary portfolio)."""
+    return bool(cfg.get("notify_admin", True))
+
+
+def broadcast_chats(cfg, state):
+    """Chat ids that receive broadcast alerts on this instance."""
+    chats = list(state.get("chats", []) or [])
+    if not notify_admin(cfg):
+        admin = admin_id_of(cfg)
+        chats = [c for c in chats if str(c) != admin]
+    return chats
 
 
 def push_lang(cfg, state, user_id):
@@ -1201,11 +1225,12 @@ def maybe_send_scheduled(cfg, state, tg, now=None):
 
     if reportmod.should_send_daily(state, now_tehran):
         state["last_daily_report_date"] = now_tehran.strftime("%Y-%m-%d")
-        admin_id = str(cfg.get("admin_user_id") or ADMIN_USER_ID)
-        tg.send(int(admin_id), reportmod.build_daily_report(
-            cfg, state, admin_id, prices=live_prices(), lang="fa",
-            admin=True, now=now))
-        sent.append((int(admin_id), "daily"))
+        admin_id = admin_id_of(cfg)
+        if notify_admin(cfg):
+            tg.send(int(admin_id), reportmod.build_daily_report(
+                cfg, state, admin_id, prices=live_prices(), lang="fa",
+                admin=True, now=now))
+            sent.append((int(admin_id), "daily"))
         for uid, pf in list((state.get("users") or {}).items()):
             if str(uid) == admin_id or not isinstance(pf, dict):
                 continue
@@ -1217,10 +1242,11 @@ def maybe_send_scheduled(cfg, state, tg, now=None):
         save_state(state)
     if reportmod.should_send_weekly(state, now_tehran):
         state["last_weekly_league_date"] = now_tehran.strftime("%Y-%m-%d")
-        admin_id = str(cfg.get("admin_user_id") or ADMIN_USER_ID)
-        tg.send(int(admin_id), reportmod.build_weekly_league(
-            cfg, state, lang="fa", prices=live_prices(), now=now))
-        sent.append((int(admin_id), "weekly"))
+        admin_id = admin_id_of(cfg)
+        if notify_admin(cfg):
+            tg.send(int(admin_id), reportmod.build_weekly_league(
+                cfg, state, lang="fa", prices=live_prices(), now=now))
+            sent.append((int(admin_id), "weekly"))
         save_state(state)
     return sent
 
@@ -1418,15 +1444,15 @@ def main():
 
     cfg = load_config()
     state = load_state()
-    # The admin is an existing Persian-speaking user, not a first contact:
-    # seed the preference once so Telegram language detection cannot
-    # unexpectedly switch the bot UI. It can still change any time.
+    # Mori is an existing Persian-speaking user, not a first contact:
+    # seed his preference once so Telegram language detection cannot
+    # unexpectedly switch his bot UI. He can still change it any time.
     state.setdefault("user_lang", {}).setdefault(ADMIN_USER_ID, "fa")
-    # One-time migration: the original global portfolio becomes the
-    # admin's own user portfolio. Idempotent; no-op after.
+    # One-time migration: the original global portfolio becomes Mori's
+    # own user portfolio (users/<admin_id>). Idempotent; no-op after.
     if migrate_main_to_users(state):
         save_state(state)
-        print("ℹ️ migrated global portfolio -> admin user portfolio")
+        print("ℹ️ migrated global portfolio -> Mori's user portfolio")
     trade_limiter = RateLimiter(MANUAL_MAX_TRADES_PER_MIN, 60)
     tg = Telegram(token)
     me = tg.call("getMe")
@@ -1434,6 +1460,14 @@ def main():
         print(f"❌ توکن قبول نشد: {me.get('description')}", file=sys.stderr)
         return 2
     print(f"✅ Memeify bot started as @{me['result']['username']} — paper trading only, no real money.")
+    # Pidfile next to the code: each instance (primary/secondary)
+    # identifies itself for safe restarts (kill $(cat bot.pid)).
+    try:
+        with open(os.path.join(BASE_DIR, "bot.pid"), "w",
+                  encoding="utf-8") as f:
+            f.write(str(os.getpid()) + "\n")
+    except OSError:
+        pass
 
     offset = state.get("update_offset")
     last_scan = 0.0
@@ -1764,17 +1798,18 @@ def main():
                     if cand is None:
                         continue
                     # send to every chat that ever talked to the bot
-                    for chat_id in state.get("chats", []):
+                    # (minus admin on a notify_admin=false instance)
+                    for chat_id in broadcast_chats(cfg, state):
                         send_alert(tg, chat_id, pos, cand,
                                    push_lang(cfg, state, chat_id))
             # closed trades incl. trailing_stop / rug_guard reasons:
             # closed_text localizes the reason via i18n reason labels.
             for trade in report.get("closed", []):
-                for chat_id in state.get("chats", []):
+                for chat_id in broadcast_chats(cfg, state):
                     tg.send(chat_id, closed_text(
                         trade, push_lang(cfg, state, chat_id)))
             # manual positions of OTHER users: same SL/TP/max-hold rules,
-            # closed here (the admin's own are handled by run_cycle above).
+            # closed here (Mori's own are handled by run_cycle above).
             try:
                 closed_by_user = update_user_portfolios(cfg, state)
                 for uid, closed in closed_by_user.items():
@@ -1821,18 +1856,18 @@ def main():
                     for buy in sm.get("buys", []):
                         enrich_buy(sm_client, buy)
                         if state.get("alerts_on", True):
-                            for chat_id in state.get("chats", []):
+                            for chat_id in broadcast_chats(cfg, state):
                                 tg.send(chat_id, format_buy_alert(
                                     buy, push_lang(cfg, state, chat_id)))
                     threshold = int(cfg.get("smart_money", {}).get(
                         "cluster_min_wallets", CLUSTER_MIN_WALLETS))
-                    admin_id = int(cfg.get("admin_user_id") or ADMIN_USER_ID)
+                    admin_id = int(admin_id_of(cfg))
                     for cluster in find_clusters(sm.get("buys", []),
                                                  threshold):
-                        recipients = {admin_id}
+                        recipients = {admin_id} if notify_admin(cfg) else set()
                         if state.get("alerts_on", True):
                             recipients.update(
-                                int(c) for c in state.get("chats", []))
+                                int(c) for c in broadcast_chats(cfg, state))
                         for chat_id in recipients:
                             tg.send(chat_id, format_cluster_alert(
                                 cluster, push_lang(cfg, state, chat_id)))
@@ -1845,8 +1880,8 @@ def main():
             # New pending candidates notify the admin (fa) for review.
             try:
                 summary = run_discovery(cfg, state)
-                if summary.get("candidates_new"):
-                    admin_id = int(cfg.get("admin_user_id") or ADMIN_USER_ID)
+                if summary.get("candidates_new") and notify_admin(cfg):
+                    admin_id = int(admin_id_of(cfg))
                     tg.send(admin_id, t(
                         "fa", "disc_new_notify",
                         count=summary["candidates_new"]))
