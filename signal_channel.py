@@ -297,6 +297,18 @@ def _fmt_usd(value):
     return f"${number:,.0f}"
 
 
+def miniapp_deep_link(bot_url):
+    """Channel posts cannot use web_app buttons; deep-link into the
+    bot's main mini-app instead: t.me/<bot>?startapp=panel."""
+    link = _clean_url(bot_url)
+    if not link:
+        return None
+    user = link.rstrip("/").split("/")[-1].split("?")[0].lstrip("@")
+    if not user:
+        return None
+    return f"https://t.me/{user}?startapp=panel"
+
+
 def _clean_url(url):
     """Only http(s) URLs become buttons (Telegram rejects the rest)."""
     if isinstance(url, str) and url.strip().startswith(
