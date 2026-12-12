@@ -274,11 +274,11 @@ class TestLeague(unittest.TestCase):
         self.assertAlmostEqual(subs["aggressive"]["positions"][0]["size_usd"], 20.0)
         self.assertEqual(stats["balanced"]["open_positions"], 1)
 
-    def test_leaderboard_orders_by_return_and_includes_admin(self):
+    def test_leaderboard_orders_by_return_and_includes_mori(self):
         cfg = fresh_config()
         state = fresh_state()
         league = papermod.League(cfg)
-        # Admin + strategies all buy M1 at $0.001, then price doubles.
+        # Mori + strategies all buy M1 at $0.001, then price doubles.
         main = papermod.PaperEngine(cfg, state)
         main.open_position(self._cand(price=0.001, mint="M1", symbol="S1"))
         league.open_all(state, [self._cand(price=0.001, mint="M1", symbol="S1")])
@@ -292,13 +292,13 @@ class TestLeague(unittest.TestCase):
         self.assertEqual(board[0]["key"], "aggressive")  # +$20 on $110
         self.assertEqual(board[0]["rank"], 1)
         keys = [e["key"] for e in board]
-        self.assertIn("admin", keys)
+        self.assertIn("mori", keys)
         # all entries carry the stats fields the formatter needs
         for e in board:
             self.assertIn("equity_usd", e)
             self.assertIn("total_return_pct", e)
 
-    def test_league_reset_keeps_admin(self):
+    def test_league_reset_keeps_mori(self):
         cfg = fresh_config()
         state = fresh_state()
         main = papermod.PaperEngine(cfg, state)
@@ -306,7 +306,7 @@ class TestLeague(unittest.TestCase):
         league = papermod.League(cfg)
         league.run_cycle(state, [self._cand(price=0.001, mint="M2", symbol="S2")], {})
         league.reset(state)
-        # Admin untouched, strategies wiped back to starting balance
+        # Mori untouched, strategies wiped back to starting balance
         self.assertEqual(len(state["positions"]), 1)
         self.assertAlmostEqual(state["balance_usd"], 100.0)
         for sub in state["league"]["portfolios"].values():
@@ -322,7 +322,7 @@ class TestLeague(unittest.TestCase):
         self.assertEqual(league.run_cycle(state, [self._cand()], {}), {})
         board = league.leaderboard(state)
         self.assertEqual(len(board), 1)
-        self.assertEqual(board[0]["key"], "admin")
+        self.assertEqual(board[0]["key"], "mori")
 
     def test_deterministic(self):
         def run_once():
@@ -342,7 +342,7 @@ class TestLeague(unittest.TestCase):
         entries = papermod.League(cfg).leaderboard(state)
         text = papermod.format_leaderboard(entries)
         self.assertIn("لیگ پیپرتریدینگ", text)
-        self.assertIn("ادمین", text)
+        self.assertIn("موری", text)
         self.assertIn("محافظه‌کار", text)
 
     def test_run_cycle_includes_league(self):
@@ -380,7 +380,7 @@ class TestLeague(unittest.TestCase):
         # "pump_fun" (not "pump_fun_amm"), the bonding curve holds
         # 83.94% (v1 has no pool exclusion), and its USD liquidity is
         # None. The radar handles all three; v1 filters do not. The
-        # league therefore holds nothing yet — same as the admin's portfolio.
+        # league therefore holds nothing yet — same as Mori's portfolio.
         cand = next(c for c in report["candidates"] if c.get("mint") == BUY_MINT)
         self.assertEqual(cand["radar_score"], 84)
         self.assertFalse(cand["passed"])
