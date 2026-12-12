@@ -12,3 +12,6 @@ state.json
 # Python
 __pycache__/
 *.pyc
+
+# AI provider key — server only, never commit
+ai_key.txt
