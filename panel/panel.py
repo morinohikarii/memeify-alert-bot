@@ -5,7 +5,7 @@ Read-only web view over the Memeify paper-trading bot's JSON state,
 plus live DexScreener / RugCheck lookups. Paper trading ONLY: no
 wallet, no private key, no real-trade code path anywhere in this file.
 
-Runs from <bot-dir>/panel/.
+Runs from <bot-dir>/panel/ (on SG: /root/meme-alert-bot/panel/).
 The bot dir is resolved as this file's parent directory, and bot
 modules (scanner, paper, rug_radar, storage) are imported from there.
 
@@ -101,7 +101,8 @@ BOT_DIR = os.path.dirname(PANEL_DIR)
 sys.path.insert(0, BOT_DIR)
 
 import paper as paper_mod  # noqa: E402
-from paper import (League, PaperEngine, RateLimiter, fetch_live_quote,
+from paper import (League, PaperEngine, RateLimiter, best_pair_for_chain,
+                   chain_of_address, fetch_live_quote,
                    get_user_portfolio, manual_buy, manual_sell,
                    topup_portfolio)  # noqa: E402
 try:  # orders engine (limit orders / price alerts / settings)
@@ -109,6 +110,10 @@ try:  # orders engine (limit orders / price alerts / settings)
 except Exception:  # not deployed yet — endpoints answer 501, panel stays up
     orders_mod = None
 import pnl_card  # noqa: E402
+import bsc_scanner  # noqa: E402
+import copytrade  # noqa: E402
+import journal  # noqa: E402
+import leaderboard as lb  # noqa: E402
 try:
     from i18n import get_user_language, t as _t  # noqa: E402
 except Exception:  # pragma: no cover
@@ -290,7 +295,9 @@ def live_prices(cfg, mints):
                 if base:
                     grouped.setdefault(base, []).append(pair)
             for mint, pairs in grouped.items():
-                best = best_solana_pair(pairs)
+                chain = chain_of_address(mint) or "solana"
+                best = (best_solana_pair(pairs) if chain == "solana"
+                        else best_pair_for_chain(pairs, "bsc"))
                 if best and best.get("priceUsd"):
                     try:
                         prices[mint] = float(best["priceUsd"])
@@ -320,7 +327,9 @@ def live_pairs(cfg, mints):
                 if base:
                     grouped.setdefault(base, []).append(pair)
             for mint, pairs in grouped.items():
-                best = best_solana_pair(pairs)
+                chain = chain_of_address(mint) or "solana"
+                best = (best_solana_pair(pairs) if chain == "solana"
+                        else best_pair_for_chain(pairs, "bsc"))
                 if best:
                     out[mint] = best
         return out
@@ -647,7 +656,7 @@ def stored_radar(state, mint):
 
 
 def token_payload(cfg, state, mint, uid=None, client=None, radar=None,
-                  dex_fetch=None, now=None):
+                  dex_fetch=None, now=None, chain=None):
     """(http_status, payload) for GET /api/token. Testable with fakes.
 
     Public without auth: meta + radar, with every my_* field null.
@@ -659,17 +668,22 @@ def token_payload(cfg, state, mint, uid=None, client=None, radar=None,
     real fetcher), so direct callers/tests never hit the network.
     """
     mint = (mint or "").strip()
-    if not BASE58_RE.match(mint):
+    chain = chain or chain_of_address(mint)
+    if chain not in ("solana", "bsc") or chain_of_address(mint) != chain:
         return 400, {"ok": False, "error": "invalid_mint"}
     client = client or LiveClient(cfg)
     try:
         pairs = client.token_pairs(mint)
     except Exception:
         return 502, {"ok": False, "error": "upstream"}
-    pair = best_solana_pair(pairs)
+    pair = (best_solana_pair(pairs) if chain == "solana"
+            else best_pair_for_chain(pairs, "bsc"))
     if not pair or not pair.get("pairAddress"):
         return 404, {"ok": False, "error": "no_pair"}
     meta = chart_meta(pair, mint)
+    meta["chain"] = chain
+    if chain == "bsc" and (not radar or radar.get("error")):
+        radar = bsc_scanner.score_bsc_token(pair)
     if not radar or radar.get("error"):
         radar = stored_radar(state, mint)
     meta["radar_score"] = (radar or {}).get("score")
@@ -1144,7 +1158,8 @@ def _gt_fetch_json(url, timeout):
         return json.load(resp)
 
 
-def fetch_candles(pool, tf, timeout=15, fetch_json=None, now=None):
+def fetch_candles(pool, tf, timeout=15, fetch_json=None, now=None,
+                  network="solana"):
     """Candles for (pool, tf) with a ~30s cache.
 
     Returns (candles, error_code). error_code is None on success,
@@ -1153,13 +1168,13 @@ def fetch_candles(pool, tf, timeout=15, fetch_json=None, now=None):
     """
     fetch_json = fetch_json or _gt_fetch_json
     now = time.time() if now is None else now
-    key = (pool, tf)
+    key = (network, pool, tf)
     with _chart_lock:
         cached = _chart_cache.get(key)
     if cached and now - cached[0] < CHART_CACHE_TTL:
         return cached[1], None
     unit, aggregate = CHART_TFS[tf]
-    url = (f"{GECKOTERMINAL_BASE}/networks/solana/pools/{pool}"
+    url = (f"{GECKOTERMINAL_BASE}/networks/{network}/pools/{pool}"
            f"/ohlcv/{unit}?aggregate={aggregate}"
            f"&limit={CHART_CANDLE_LIMIT}&currency=usd")
     try:
@@ -1224,10 +1239,12 @@ def lookup_radar(state, mint):
     return None
 
 
-def chart_payload(cfg, state, mint, tf, client=None, fetch_json=None):
+def chart_payload(cfg, state, mint, tf, client=None, fetch_json=None,
+                  chain=None):
     """(http_status, payload) for GET /api/chart. Testable with fakes."""
     mint = (mint or "").strip()
-    if not BASE58_RE.match(mint):
+    chain = chain or chain_of_address(mint)
+    if chain not in ("solana", "bsc") or chain_of_address(mint) != chain:
         return 400, {"ok": False, "error": "invalid_mint"}
     if tf not in CHART_TFS:
         return 400, {"ok": False, "error": "invalid_tf"}
@@ -1236,15 +1253,17 @@ def chart_payload(cfg, state, mint, tf, client=None, fetch_json=None):
         pairs = client.token_pairs(mint)
     except Exception:
         return 502, {"ok": False, "error": "upstream"}
-    pair = best_solana_pair(pairs)
+    pair = (best_solana_pair(pairs) if chain == "solana"
+            else best_pair_for_chain(pairs, "bsc"))
     if not pair or not pair.get("pairAddress"):
         return 404, {"ok": False, "error": "no_pair"}
     candles, err = fetch_candles(pair["pairAddress"], tf,
-                                 fetch_json=fetch_json)
+                                 fetch_json=fetch_json, network=chain)
     if err:
         return (429 if err == "rate_limited" else 502), \
             {"ok": False, "error": err}
     meta = chart_meta(pair, mint)
+    meta["chain"] = chain
     meta["radar_score"] = lookup_radar(state, mint)
     return 200, {"ok": True, "tf": tf, "meta": meta, "candles": candles}
 
@@ -1350,9 +1369,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._api_me()
             elif path == "/api/chart":
                 self._api_chart(query.get("mint", [""])[0],
-                                query.get("tf", ["15m"])[0])
+                                query.get("tf", ["15m"])[0],
+                                query.get("chain", [None])[0])
             elif path == "/api/token":
-                self._api_token(query.get("mint", [""])[0])
+                self._api_token(query.get("mint", [""])[0],
+                                query.get("chain", [None])[0])
+            elif path == "/api/leaderboard":
+                self._api_leaderboard(query.get("period",
+                                                ["weekly"])[0])
+            elif path == "/api/journal":
+                self._api_journal_get(query.get("limit", ["50"])[0])
+            elif path == "/api/journal/summary":
+                self._api_journal_summary()
             elif path == "/api/metas":
                 self._send_json(200, metas_payload())
             elif path == "/api/limit-orders":
@@ -1527,10 +1555,79 @@ class Handler(http.server.BaseHTTPRequestHandler):
         events = activity_events(merged, read_bot_log_tail())
         self._send_json(200, {"ok": True, "events": events})
 
-    def _api_chart(self, mint, tf):
+    def _api_chart(self, mint, tf, chain=None):
         cfg, state = self._fresh()
-        code, payload = chart_payload(cfg, state, mint, (tf or "15m").strip())
+        code, payload = chart_payload(cfg, state, mint,
+                                      (tf or "15m").strip(), chain=chain)
         self._send_json(code, payload)
+
+    def _api_leaderboard(self, period):
+        # Public: rows contain display names only, never user ids.
+        if period not in ("weekly", "all_time"):
+            period = "weekly"
+        uid, instance = self._optional_uid()
+        cfg, state = self._fresh(instance)
+        self._send_json(200, {
+            "ok": True, "period": period,
+            "contest": lb.contest_status(state),
+            "rows": lb.rankings(state, period, viewer_uid=uid,
+                                limit=50)})
+
+    def _api_journal_get(self, limit):
+        uid = self._auth_user()
+        if uid is None:
+            return
+        try:
+            limit = max(1, min(200, int(limit)))
+        except (TypeError, ValueError):
+            limit = 50
+        _cfg, state = self._fresh(self._inst)
+        self._send_json(200, {
+            "ok": True,
+            "entries": journal.entries_for(state, uid, limit=limit),
+            "summary": journal.weekly_summary(state, uid)})
+
+    def _api_journal_summary(self):
+        uid = self._auth_user()
+        if uid is None:
+            return
+        _cfg, state = self._fresh(self._inst)
+        self._send_json(200, {"ok": True,
+                              "summary": journal.weekly_summary(
+                                  state, uid)})
+
+    def _api_leaderboard_optin(self):
+        uid = self._auth_user()
+        if uid is None:
+            return
+        body = self._read_json_body()
+        if body is None:
+            return
+        _cfg, state = self._fresh(self._inst)
+        entry = lb.set_opt_in(
+            state, uid, opt_in=bool(body.get("opt_in", True)),
+            display_name=body.get("display_name"),
+            hide=body.get("hide"))
+        self._save(state, self._inst)
+        self._send_json(200, {"ok": True, "entry": entry})
+
+    def _api_journal_post(self):
+        uid = self._auth_user()
+        if uid is None:
+            return
+        body = self._read_json_body()
+        if body is None:
+            return
+        _cfg, state = self._fresh(self._inst)
+        entry, err = journal.add_entry(
+            state, uid, body.get("mint", ""), body.get("symbol", "?"),
+            body.get("side", "buy"), reason=body.get("reason"),
+            note=body.get("note"))
+        if err:
+            self._send_json(400, {"ok": False, "error": err})
+            return
+        self._save(state, self._inst)
+        self._send_json(200, {"ok": True, "entry": entry})
 
     # -- manual trading (initData auth, per-user) ----------------------
     def _auth_user(self):
@@ -1596,9 +1693,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         mint = (body.get("mint") or "").strip()
         usd = body.get("usd", 10.0)
-        if not mint or not BASE58_RE.match(mint):
+        if chain_of_address(mint) is None:
             self._send_json(400, {"ok": False,
-                                  "error": "آدرس mint معتبر نیست (base58 با ۳۲ تا ۴۴ کاراکتر)"})
+                                  "error": "آدرس معتبر نیست (mint سولانا یا 0x شبکه‌ی BSC)"})
             return
         rule_kwargs, err = _rule_kwargs(body)
         if err:
@@ -1659,6 +1756,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if err:
             self._send_json(400, {"ok": False, "error": err})
             return
+        copytrade.record_copy_close_trade(state, uid, trade)
+        journal.attach_close_pnl(state, uid, trade["mint"],
+                                 trade["pnl_pct"])
         self._save(state, self._inst)
         # PnL card auto-send on full close (best-effort, own bot)
         send_pnl_card_photo(self._inst, cfg, state, uid, trade)
@@ -1672,7 +1772,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         init_data = self.headers.get("X-Telegram-Init-Data", "")
         return auth_instance(init_data)
 
-    def _api_token(self, mint):
+    def _api_token(self, mint, chain=None):
         uid, instance = self._optional_uid()
         cfg, state = self._fresh(instance)
         radar = None
@@ -1685,7 +1785,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except Exception:
                 radar = None  # stored scoring fallback in token_payload
         code, payload = token_payload(cfg, state, mint, uid=uid, radar=radar,
-                                      dex_fetch=_dex_fetch_json)
+                                      dex_fetch=_dex_fetch_json,
+                                      chain=chain)
         self._send_json(code, payload)
 
     def _mutating(self, payload_fn):
@@ -1777,6 +1878,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._api_price_alerts_post()
             elif parsed.path == "/api/price-alerts/delete":
                 self._api_price_alerts_delete()
+            elif parsed.path == "/api/leaderboard/opt-in":
+                self._api_leaderboard_optin()
+            elif parsed.path == "/api/journal":
+                self._api_journal_post()
             else:
                 self._send_json(404, {"ok": False, "error": "not found"})
         except Exception as exc:
